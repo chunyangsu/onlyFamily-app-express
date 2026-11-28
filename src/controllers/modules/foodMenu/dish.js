@@ -47,13 +47,13 @@ const dishController = {
     const { name, mainImageId, categoryId, introduction, makeProcess, price } = req.validated.body
 
     const params = {
+      userId,
       name,
       mainImageId,
       categoryId,
       introduction,
       makeProcess,
-      price,
-      createId: userId
+      price
     }
     // 调用service中的方法
     const newData = await dishService.createDish(params)

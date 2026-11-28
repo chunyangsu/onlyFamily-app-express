@@ -140,10 +140,20 @@ const dishService = {
   },
   /**
    * 创建菜品
-   * @param {Object} formData 对象参数
+   * @param {Object} data 对象参数
    */
-  createDish: async (formData) => {
-    const newData = await dishList.create(formData)
+  createDish: async (data) => {
+    const { userId, name, mainImageId, categoryId, introduction, makeProcess, price } = data
+    const params = {
+      name,
+      mainImageId,
+      categoryId,
+      introduction,
+      makeProcess,
+      price,
+      createId: userId
+    }
+    const newData = await dishList.create(params)
     return newData
   }
 }
