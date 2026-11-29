@@ -1,6 +1,11 @@
 const { Op, UniqueConstraintError } = require('sequelize')
 const { dishCategoryList } = require('@/models')
 const codeEnum = require('@/data/enum/code')
+const redisKeys = require('@/data/constants/redisKeys')
+const { getCache, setCache, deleteCache } = require('@/utils/redisCache')
+
+// 菜品分类缓存有效期：5分钟
+const DISH_CATEGORY_CACHE_TTL = 300
 
 const validateId = (value, label) => {
   if (!['string', 'number'].includes(typeof value) || !/^[1-9]\d*$/.test(String(value)) || !Number.isSafeInteger(Number(value)) || Number(value) > 2147483647) {
@@ -36,12 +41,36 @@ const dishCategoryService = {
    */
   getDishCategoryList: async (query = {}) => {
     const { familyId, name } = query
-    const where = { familyId: validateId(familyId, '家庭ID'), status: 'normal' }
+
+    const currentFamilyId = validateId(familyId, '家庭ID')
     const keyword = validateName(name, false)
+
+    // redis缓存key
+    const cacheKey = redisKeys.food.dishCategory.list(currentFamilyId)
+
+    // 1. 没有搜索关键词时，优先读取Redis
+    // 搜索结果不使用完整列表缓存，避免缓存内容相互覆盖
+    if (!keyword) {
+      const cachedList = await getCache(cacheKey)
+
+      if (Array.isArray(cachedList)) {
+        // 返回：缓存列表数据
+        return cachedList
+      }
+    }
+
+    // 2. Redis未命中或存在搜索关键词，查询 MySQL
+    const where = { familyId: currentFamilyId, status: 'normal' }
+
     if (keyword) {
       where.name = { [Op.like]: `%${keyword}%` }
     }
-    const list = await dishCategoryList.findAll({ where, order: [['id', 'ASC']] })
+    const list = await dishCategoryList.findAll({ where, order: [['id', 'ASC']], raw: true })
+    // 3. 只有完整列表才写入 Redis
+    if (!keyword) {
+      await setCache(cacheKey, list, DISH_CATEGORY_CACHE_TTL)
+    }
+    // 返回：列表数据
     return list
   },
   /**
@@ -55,7 +84,7 @@ const dishCategoryService = {
       name: validateName(name),
       createId: validateId(userId, '用户ID')
     }
-    // 提前给出友好提示，最终仍由数据库联合唯一索引兜底并发创建。
+    // 提前给出友好提示，最终仍由数据库联合唯一索引兜底并发创建
     const existing = await dishCategoryList.findOne({
       where: { familyId: params.familyId, name: params.name },
       attributes: ['id']
@@ -63,7 +92,13 @@ const dishCategoryService = {
     if (existing) throw duplicateNameError()
 
     try {
-      return await dishCategoryList.create(params)
+      // 1. 先写入mySql
+      const newData = await dishCategoryList.create(params)
+      // 2. mySql写入成功后，删除当前家庭的分类缓存
+      const cacheKey = redisKeys.food.dishCategory.list(params.familyId)
+      await deleteCache(cacheKey)
+      // 返回：新数据
+      return newData
     } catch (error) {
       if (error instanceof UniqueConstraintError) {
         throw duplicateNameError()

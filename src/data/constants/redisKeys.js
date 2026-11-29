@@ -1,8 +1,12 @@
+// const env = require('@/config/env')
+
+// const nodeEnv = env.app.nodeEnv === 'development' ? 'dev' : 'prod'
+
 const redisKeys = {
   food: {
-    dishList: (familyId) => `food:dish:list:${familyId}`,
-    dishCategory: (familyId) => `food:dishCategory/list:${familyId}`,
-    dishDetail: (familyId, dishId) => `food:dish:detail:${familyId}:${dishId}`
+    dishCategory: {
+      list: (familyId) => `food:dishCategory:list:${familyId}`
+    }
   },
 
   family: {

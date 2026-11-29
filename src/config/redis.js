@@ -3,9 +3,12 @@ const env = require('@/config/env')
 
 // 创建 Redis 客户端
 const redisClient = createClient({
+  // 缓存不可用时快速失败，不把业务命令留到重连后执行。
+  disableOfflineQueue: true,
   socket: {
     host: env.redis.host,
-    port: env.redis.port
+    port: env.redis.port,
+    connectTimeout: 3000
   },
   password: env.redis.password,
   database: env.redis.database
