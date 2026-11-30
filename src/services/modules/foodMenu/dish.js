@@ -2,6 +2,10 @@ const { Op } = require('sequelize')
 const { dishCategoryList, dishList, attachmentList } = require('@/models')
 const { getAttachmentList } = require('@/services/common/attachment')
 const codeEnum = require('@/data/enum/code')
+const redisKeys = require('@/data/constants/redisKeys')
+const redisTTL = require('@/data/constants/redisTTL')
+const { getCache, setCache } = require('@/utils/redisCache')
+const { invalidateDishCache } = require('@/utils/dishCache')
 
 const invalidParam = (message) => {
   const error = new Error(message)
@@ -32,7 +36,39 @@ const parseCategoryIds = (value) => {
   return [...new Set(ids.map((id) => validateId(id, '分类ID')))]
 }
 
-// 即使历史数据错误地引用了外家庭附件，也不能为其生成签名 URL。
+const isPositiveId = (value) => Number.isInteger(value) && value > 0 && value <= 2147483647
+const isValidCachedCategory = (item, familyId) =>
+  item !== null &&
+  typeof item === 'object' &&
+  !Array.isArray(item) &&
+  isPositiveId(item.id) &&
+  item.familyId === familyId &&
+  item.status === 'normal' &&
+  typeof item.name === 'string' &&
+  item.name.trim().length > 0 &&
+  item.name.length <= 50
+
+const isValidCachedDish = (item, familyId) =>
+  isValidCachedCategory(item, familyId) && isPositiveId(item.categoryId) && isPositiveId(item.mainImageId) && !Object.hasOwn(item, 'mainImageUrl') && !Object.hasOwn(item, 'expiresTime')
+
+const isValidPageCache = (value, familyId, page, pageSize) =>
+  value !== null &&
+  typeof value === 'object' &&
+  Number.isSafeInteger(value.total) &&
+  value.total >= 0 &&
+  Array.isArray(value.list) &&
+  value.list.length === Math.max(0, Math.min(pageSize, value.total - (page - 1) * pageSize)) &&
+  value.list.every((item) => isValidCachedDish(item, familyId))
+
+const isValidGroupCache = (value, familyId) =>
+  value !== null &&
+  typeof value === 'object' &&
+  Array.isArray(value.categoryList) &&
+  Array.isArray(value.dishes) &&
+  value.categoryList.every((item) => isValidCachedCategory(item, familyId)) &&
+  value.dishes.every((item) => isValidCachedDish(item, familyId))
+
+// 即使历史数据错误地引用了外家庭附件，也不能为其生成签名 URL
 const withMainImageUrls = async (dishes, familyId) => {
   const mainImageIds = [
     ...new Set(
@@ -62,6 +98,13 @@ const dishService = {
     const limit = validateId(pageSize, '每页条数')
     if (limit > 100) throw invalidParam('每页条数不能超过100')
     const keyword = validateName(name)
+    const cacheKey = redisKeys.food.dish.list(currentFamilyId, currentPage, limit)
+    if (!keyword) {
+      const cached = await getCache(cacheKey)
+      if (isValidPageCache(cached, currentFamilyId, currentPage, limit)) {
+        return { total: cached.total, list: await withMainImageUrls(cached.list, currentFamilyId) }
+      }
+    }
     const where = { familyId: currentFamilyId, status: 'normal' }
     if (keyword) {
       where.name = {
@@ -80,6 +123,8 @@ const dishService = {
       raw: true
     })
 
+    // 只保存数据库原始数据，不缓存有过期时间的OSS签名链接
+    if (!keyword) await setCache(cacheKey, { total: count, list: dishes }, redisTTL.short)
     return {
       total: count,
       list: await withMainImageUrls(dishes, currentFamilyId)
@@ -93,47 +138,68 @@ const dishService = {
     const currentFamilyId = validateId(familyId, '家庭ID')
     const keyword = validateName(name)
     const categoryIdArr = parseCategoryIds(categoryIds)
+    // 无名称搜索时共用家庭完整数据缓存，分类筛选在缓存读写之后执行。
+    const useCache = !keyword
+    const cacheKey = redisKeys.food.dish.groupList(currentFamilyId)
+    const cached = useCache ? await getCache(cacheKey) : null
+    let categoryList
+    let dishes
 
-    // 2. 构建分类查询条件
-    const categoryWhere = {
-      familyId: currentFamilyId,
-      status: 'normal'
+    if (isValidGroupCache(cached, currentFamilyId)) {
+      categoryList = cached.categoryList
+      dishes = cached.dishes
+    } else {
+      // 2. 构建分类查询条件
+      const categoryWhere = {
+        familyId: currentFamilyId,
+        status: 'normal'
+      }
+      if (!useCache && categoryIdArr.length) {
+        categoryWhere.id = {
+          [Op.in]: categoryIdArr
+        }
+      }
+
+      // 3. 构建菜品查询条件
+      const dishWhere = {
+        familyId: currentFamilyId,
+        status: 'normal'
+      }
+      if (keyword) {
+        dishWhere.name = {
+          [Op.like]: `%${keyword}%`
+        }
+      }
+      if (!useCache && categoryIdArr.length) {
+        dishWhere.categoryId = {
+          [Op.in]: categoryIdArr
+        }
+      }
+      // 4. 查询分类和菜品
+      const results = await Promise.all([
+        dishCategoryList.findAll({
+          where: categoryWhere,
+          order: [['id', 'ASC']],
+          raw: true
+        }),
+
+        dishList.findAll({
+          where: dishWhere,
+          order: [['id', 'DESC']],
+          raw: true
+        })
+      ])
+      categoryList = results[0]
+      dishes = results[1]
+
+      if (useCache) await setCache(cacheKey, { categoryList, dishes }, redisTTL.short)
     }
+
+    // 不将筛选后的数据回写到家庭公共缓存，避免不同分类查询互相污染。
     if (categoryIdArr.length) {
-      categoryWhere.id = {
-        [Op.in]: categoryIdArr
-      }
+      const selectedCategoryIds = new Set(categoryIdArr)
+      categoryList = categoryList.filter((category) => selectedCategoryIds.has(category.id))
     }
-
-    // 3. 构建菜品查询条件
-    const dishWhere = {
-      familyId: currentFamilyId,
-      status: 'normal'
-    }
-    if (keyword) {
-      dishWhere.name = {
-        [Op.like]: `%${keyword}%`
-      }
-    }
-    if (categoryIdArr.length) {
-      dishWhere.categoryId = {
-        [Op.in]: categoryIdArr
-      }
-    }
-    // 4. 查询分类和菜品
-    const [categoryList, dishes] = await Promise.all([
-      dishCategoryList.findAll({
-        where: categoryWhere,
-        order: [['id', 'ASC']],
-        raw: true
-      }),
-
-      dishList.findAll({
-        where: dishWhere,
-        order: [['id', 'DESC']],
-        raw: true
-      })
-    ])
 
     // 只为实际返回分类中的菜品生成主图 URL。
     const validCategoryIds = new Set(categoryList.map((category) => category.id))
@@ -196,6 +262,7 @@ const dishService = {
     if (!mainImage) throw invalidParam('菜品主图不存在或不属于当前家庭')
 
     const newData = await dishList.create(params)
+    await invalidateDishCache(params.familyId)
     return newData
   }
 }

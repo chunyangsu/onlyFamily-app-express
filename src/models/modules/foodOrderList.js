@@ -77,7 +77,7 @@ const foodOrderList = sequelize.define(
     tableName: 'food_order_list', // 指定数据库中的真实表名
     indexes: [{ name: 'idx_food_order_family_create_time_id', fields: ['familyId', 'createTime', 'id'] }],
     timestamps: false, // 关闭自动时间戳管理
-    // 生命周期钩子，自动处理 BIGINT 时间戳
+    // 生命周期钩子
     hooks: {
       // 在创建数据之前，自动填入当前时间戳
       beforeCreate: (instance) => {

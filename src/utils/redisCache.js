@@ -13,7 +13,7 @@ const runCacheCommand = async (command) => {
         controller.abort()
       }, CACHE_COMMAND_TIMEOUT_MS)
     })
-    return await Promise.race([command(redisClient.withAbortSignal(controller.signal)), deadline])
+    return await Promise.race([command(redisClient.withAbortSignal(controller.signal), controller.signal), deadline])
   } finally {
     clearTimeout(timer)
   }
@@ -70,8 +70,37 @@ const deleteCache = async (key) => {
   }
 }
 
+/**
+ * 扫描并分批删除指定业务范围的缓存，调用方必须提供限定家庭/业务的模式。
+ * 整次扫描共用500ms上限；失败时可能已删除部分键，由TTL兜底剩余缓存。
+ */
+const deleteCacheByPattern = async (pattern) => {
+  if (!redisClient.isReady) return 0
+  try {
+    return await runCacheCommand(async (client, signal) => {
+      let cursor = '0'
+      let deleted = 0
+      do {
+        signal.throwIfAborted()
+        const result = await client.scan(cursor, { MATCH: pattern, COUNT: 100 })
+        cursor = String(result.cursor)
+        // COUNT只是扫描提示，并不保证返回的键数不超过100。
+        for (let offset = 0; offset < result.keys.length; offset += 100) {
+          signal.throwIfAborted()
+          deleted += await client.unlink(result.keys.slice(offset, offset + 100))
+        }
+      } while (cursor !== '0')
+      return deleted
+    })
+  } catch (error) {
+    console.error('Redis Delete cache by pattern error:', error)
+    return 0
+  }
+}
+
 module.exports = {
   getCache,
   setCache,
-  deleteCache
+  deleteCache,
+  deleteCacheByPattern
 }
