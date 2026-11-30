@@ -16,7 +16,7 @@ const foodOrderDetails = sequelize.define(
       type: DataTypes.INTEGER,
       allowNull: false,
       defaultValue: 0, // 默认值为0
-      comment: '食物订单id'
+      comment: '食物订单id；家庭归属继承自订单主表'
     },
     dishId: {
       type: DataTypes.INTEGER,
