@@ -365,7 +365,7 @@ const familyService = {
 
       let role = member?.role || 'member'
       if (invitation.status === 'used') {
-        // 不重新创建已退出的成员；历史成功重试不再依赖邀请人当前资格。
+        // 不重新创建已退出的成员；历史成功重试不再依赖邀请人当前资格
         if (!member) reject('邀请已被使用，请获取新的邀请', 409)
       } else {
         const inviter = await userList.findOne({

@@ -4,8 +4,8 @@ const codeEnum = require('@/data/enum/code')
 const redisKeys = require('@/data/constants/redisKeys')
 const { getCache, setCache, deleteCache } = require('@/utils/redisCache')
 
-// 菜品分类缓存有效期：5分钟
-const DISH_CATEGORY_CACHE_TTL = 300
+// redis缓存有效期：12小时
+const REDIS_TTL = 43200
 
 const validateId = (value, label) => {
   if (!['string', 'number'].includes(typeof value) || !/^[1-9]\d*$/.test(String(value)) || !Number.isSafeInteger(Number(value)) || Number(value) > 2147483647) {
@@ -68,7 +68,7 @@ const dishCategoryService = {
     const list = await dishCategoryList.findAll({ where, order: [['id', 'ASC']], raw: true })
     // 3. 只有完整列表才写入 Redis
     if (!keyword) {
-      await setCache(cacheKey, list, DISH_CATEGORY_CACHE_TTL)
+      await setCache(cacheKey, list, REDIS_TTL)
     }
     // 返回：列表数据
     return list
