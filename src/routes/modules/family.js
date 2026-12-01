@@ -1,4 +1,4 @@
-// 菜品管理
+// 家庭管理
 const express = require('express')
 const router = express.Router()
 const familyController = require('@/controllers/modules/family')
@@ -10,7 +10,7 @@ const { createFamily, joinFamily, getFamilyDetail, getFamilyMemberList, updateFa
 // router.get('/getList', getDishList)
 
 // 创建家庭
-router.post('/create', createFamily)
+router.post('/create', validateMiddleware(familyValidation.createFamily), createFamily)
 
 // 获取家庭详情
 router.get('/getDetail/:id', getFamilyDetail)

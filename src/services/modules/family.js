@@ -3,6 +3,8 @@ const { validateAvatarObject } = require('@/services/common/avatarObject')
 const { getAttachmentList } = require('@/services/common/attachment')
 const { generateInvitationCode, hashInvitationCode } = require('@/utils/invitation')
 const env = require('@/config/env')
+const familyValidation = require('@/validations/modules/family')
+const codeEnum = require('@/data/enum/code')
 
 const familyService = {
   /**
@@ -17,34 +19,56 @@ const familyService = {
    * @param {Object} data：userId、name、introduction
    */
   createFamily: async (data) => {
-    const { userId, name, introduction } = data
-    const masterParams = {
-      createId: userId,
-      name: name,
-      introduction: introduction
-    }
-    const newFamily = await familyList.create(masterParams)
-
-    // 同步加入新创建的家庭
-    const member = await familyUserMap.findOne({
-      where: { familyId: newFamily.id, userId: userId }
-    })
-    if (member) {
-      const error = new Error('已加入该家庭，请勿重复加入')
-      error.status = 409
+    const { userId, ...body } = data || {}
+    const reject = (message, status = 403) => {
+      const error = new Error(message)
+      error.status = status
+      if (status === 400) error.code = codeEnum.paramInvalid
       throw error
     }
-    const params = {
-      familyId: newFamily.id,
-      userId: userId,
-      role: 'admin'
-    }
-    await familyUserMap.create(params)
-    // 返回客户端的数据
-    const tempBody = {
-      id: newFamily.id // 家庭id
-    }
-    return tempBody
+    const validId = (value) => ['string', 'number'].includes(typeof value) && /^[1-9]\d*$/.test(String(value)) && Number.isSafeInteger(Number(value)) && Number(value) <= 2147483647
+    if (!validId(userId)) reject('用户 ID 必须为有效正整数', 400)
+    // service 也执行校验，避免内部调用绕过 HTTP 校验及默认值处理。
+    const { error, value } = familyValidation.createFamily.body.validate(body, { abortEarly: false, convert: true, stripUnknown: false })
+    if (error) reject(error.details.map((detail) => detail.message).join('；'), 400)
+    const { name, introduction } = value
+    const currentUserId = Number(userId)
+
+    return sequelize.transaction(async (transaction) => {
+      const user = await userList.findOne({
+        where: { id: currentUserId, status: 'normal' },
+        transaction,
+        lock: transaction.LOCK.UPDATE
+      })
+      if (!user) reject('用户不存在或已停用')
+      // 按加入时间取最早的成员资料；时间相同时按关系 ID 排序，保证结果稳定
+      const firstMember = await familyUserMap.findOne({
+        where: { userId: currentUserId },
+        attributes: ['nickname', 'userAvatarId'],
+        order: [
+          ['createTime', 'ASC'],
+          ['id', 'ASC']
+        ],
+        transaction,
+        lock: transaction.LOCK.UPDATE
+      })
+      const newFamily = await familyList.create({ avatarId: 0, name, introduction, createId: currentUserId }, { transaction })
+      const nickname = firstMember
+        ? (firstMember.nickname ?? '')
+        : '用户_WJ' +
+          Math.floor(Math.random() * 10000)
+            .toString()
+            .padStart(4, '0')
+      const userAvatarId = firstMember?.userAvatarId ?? 0
+      await familyUserMap.create({ familyId: newFamily.id, userId: currentUserId, nickname, userAvatarId, role: 'admin' }, { transaction })
+      return {
+        id: newFamily.id,
+        name: newFamily.name,
+        avatarId: newFamily.avatarId,
+        avatarUrl: '',
+        expiresTime: null
+      }
+    })
   },
   /**
    * 获取家庭详情

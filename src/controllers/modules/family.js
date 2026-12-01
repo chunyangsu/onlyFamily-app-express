@@ -2,8 +2,8 @@ const familyService = require('@/services/modules/family')
 // 引入：封装的异步处理工具
 const asyncHandler = require('@/utils/asyncHandler')
 // 引入：封装的统一响应工具
-const { success, fail } = require('@/utils/responseHandler')
-const codeEnum = require('@/data/enum/code')
+const { success } = require('@/utils/responseHandler')
+// const codeEnum = require('@/data/enum/code')
 
 const familyController = {
   /**
@@ -19,11 +19,7 @@ const familyController = {
    */
   createFamily: asyncHandler(async (req, res) => {
     const userId = req.user.id
-    const { name, introduction } = req.body
-    // 校验必传参数
-    if (!name || name === '') {
-      return fail(res, '家庭名称不能为空', 400, codeEnum.paramInvalid)
-    }
+    const { name, introduction } = req.validated.body
 
     const params = {
       userId,
