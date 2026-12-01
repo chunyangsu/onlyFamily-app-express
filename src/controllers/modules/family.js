@@ -7,12 +7,13 @@ const { success } = require('@/utils/responseHandler')
 
 const familyController = {
   /**
-   * 获取菜品列表
+   * 获取家庭列表
    */
-  // getDishList: asyncHandler(async (req, res) => {
-  //   const list = await familyService.getDishList()
-  //   success(res, list)
-  // }),
+  getFamilyList: asyncHandler(async (req, res) => {
+    const userId = req.user.id
+    const list = await familyService.getFamilyList(userId)
+    success(res, list)
+  }),
 
   /**
    * 创建家庭

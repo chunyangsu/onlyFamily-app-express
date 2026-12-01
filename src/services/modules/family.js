@@ -1,3 +1,4 @@
+const { Op } = require('sequelize')
 const { userList, familyList, familyUserMap, familyInvitation, attachmentList, sequelize } = require('@/models')
 const { validateAvatarObject } = require('@/services/common/avatarObject')
 const { getAttachmentList } = require('@/services/common/attachment')
@@ -8,12 +9,49 @@ const codeEnum = require('@/data/enum/code')
 
 const familyService = {
   /**
-   * 获取家庭列表
+   * 获取当前用户所属的正常、未删除家庭列表
+   * @param {number|string} userId 登录用户 ID
    */
-  // getDishList: async () => {
-  //   const list = await familyList.findAll()
-  //   return list
-  // },
+  getFamilyList: async (userId) => {
+    const validId = (value) => ['string', 'number'].includes(typeof value) && /^[1-9]\d*$/.test(String(value)) && Number.isSafeInteger(Number(value)) && Number(value) <= 2147483647
+    if (!validId(userId)) {
+      const error = new Error('用户 ID 必须为有效正整数')
+      error.status = 400
+      error.code = codeEnum.paramInvalid
+      throw error
+    }
+    const currentUserId = Number(userId)
+    const user = await userList.findOne({ where: { id: currentUserId, status: 'normal' }, attributes: ['id'] })
+    if (!user) {
+      const error = new Error('用户不存在或已停用')
+      error.status = 403
+      throw error
+    }
+    const members = await familyUserMap.findAll({ where: { userId: currentUserId }, attributes: ['familyId'], raw: true })
+    const familyIds = [...new Set(members.map((member) => member.familyId))]
+    if (!familyIds.length) return []
+
+    const families = await familyList.findAll({
+      where: { id: { [Op.in]: familyIds }, status: 'normal', deleteTime: 0 },
+      attributes: ['id', 'name', 'introduction', 'avatarId'],
+      order: [['id', 'ASC']],
+      raw: true
+    })
+    const avatarIds = [...new Set(families.filter((family) => Number(family.avatarId) > 0).map((family) => String(family.avatarId)))]
+    const avatars = avatarIds.length ? await getAttachmentList(avatarIds) : []
+    const avatarMap = new Map(avatars.map((avatar) => [String(avatar.id), avatar]))
+    return families.map((family) => {
+      const avatar = avatarMap.get(String(family.avatarId))
+      return {
+        id: family.id,
+        name: family.name,
+        introduction: family.introduction,
+        avatarId: family.avatarId || 0,
+        avatarUrl: avatar?.url || '',
+        expiresTime: avatar?.url ? (avatar.expiresTime ?? null) : null
+      }
+    })
+  },
   /**
    * 创建家庭
    * @param {Object} data：userId、name、introduction

@@ -4,10 +4,10 @@ const router = express.Router()
 const familyController = require('@/controllers/modules/family')
 const validateMiddleware = require('@/middlewares/validateMiddleware')
 const familyValidation = require('@/validations/modules/family')
-const { createFamily, joinFamily, getFamilyDetail, getFamilyMemberList, updateFamilyAvatar, createInvitationCode, getInvitationDetail } = familyController
+const { getFamilyList, createFamily, joinFamily, getFamilyDetail, getFamilyMemberList, updateFamilyAvatar, createInvitationCode, getInvitationDetail } = familyController
 
 // 获取家庭列表
-// router.get('/getList', getDishList)
+router.get('/getList', getFamilyList)
 
 // 创建家庭
 router.post('/create', validateMiddleware(familyValidation.createFamily), createFamily)
