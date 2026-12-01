@@ -124,7 +124,7 @@ const dishService = {
     })
 
     // 只保存数据库原始数据，不缓存有过期时间的OSS签名链接
-    if (!keyword) await setCache(cacheKey, { total: count, list: dishes }, redisTTL.short)
+    if (!keyword) await setCache(cacheKey, { total: count, list: dishes }, redisTTL.medium)
     return {
       total: count,
       list: await withMainImageUrls(dishes, currentFamilyId)
@@ -192,7 +192,7 @@ const dishService = {
       categoryList = results[0]
       dishes = results[1]
 
-      if (useCache) await setCache(cacheKey, { categoryList, dishes }, redisTTL.short)
+      if (useCache) await setCache(cacheKey, { categoryList, dishes }, redisTTL.medium)
     }
 
     // 不将筛选后的数据回写到家庭公共缓存，避免不同分类查询互相污染。
