@@ -56,6 +56,7 @@ const userService = {
       token: token,
       userInfo: {
         id: user.id,
+        familyCount: 0,
         familyId: 0,
         nickname: '',
         avatarId: 0,
@@ -64,16 +65,20 @@ const userService = {
         role: ''
       }
     }
-    // 只有一个关联家庭时，自动使用该家庭下的成员资料
-    // 只需区分 0、1、多个，最多查询两条即可
-    const members = await familyUserMap.findAll({
-      where: { userId: user.id },
-      attributes: ['familyId', 'nickname', 'userAvatarId', 'role'],
-      limit: 2,
-      raw: true
-    })
-    if (members.length === 1) {
-      const member = members[0]
+    // 返回实际所属家庭数量；仅有一个家庭时自动填充该家庭下的成员资料。
+    const familyCount = await familyUserMap.count({ where: { userId: user.id } })
+    resBody.userInfo.familyCount = familyCount
+    if (familyCount === 1) {
+      const member = await familyUserMap.findOne({
+        where: { userId: user.id },
+        attributes: ['familyId', 'nickname', 'userAvatarId', 'role'],
+        raw: true
+      })
+      // 计数后用户可能已退出家庭，保持默认资料，避免读取空记录。
+      if (!member) {
+        resBody.userInfo.familyCount = 0
+        return resBody
+      }
       resBody.userInfo.familyId = member.familyId
       resBody.userInfo.nickname = member.nickname || ''
       resBody.userInfo.avatarId = member.userAvatarId || 0
