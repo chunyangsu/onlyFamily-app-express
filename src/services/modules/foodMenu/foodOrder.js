@@ -65,11 +65,19 @@ const withRelatedData = async (orders, familyId) => {
 }
 
 const foodOrderService = {
-  getFoodOrderList: async (familyId) => {
+  /**
+   *
+   * @param {*} data familyId、createId
+   * @returns
+   */
+  getFoodOrderList: async (data = {}) => {
+    const { familyId, createId } = data || {}
     const currentFamilyId = validateId(familyId, '家庭ID')
+    const where = { familyId: currentFamilyId, status: ['normal', 'cancelled'] }
+    if (Number(createId) > 0) where.createId = validateId(createId, '创建人ID')
     const list = await foodOrderList.findAll({
       // 取消订单仍是家庭历史，软删除的订单不返回。
-      where: { familyId: currentFamilyId, status: ['normal', 'cancelled'] },
+      where,
       attributes: orderAttributes,
       include: detailInclude(),
       order: [

@@ -2,6 +2,7 @@ const { Op } = require('sequelize')
 const { userList, familyList, familyUserMap, familyInvitation, attachmentList, sequelize } = require('@/models')
 const { validateAvatarObject } = require('@/services/common/avatarObject')
 const { getAttachmentList } = require('@/services/common/attachment')
+const { initFamilyDishCategory } = require('@/services/modules/foodMenu/dishCategory')
 const { generateInvitationCode, hashInvitationCode } = require('@/utils/invitation')
 const env = require('@/config/env')
 const familyValidation = require('@/validations/modules/family')
@@ -99,6 +100,7 @@ const familyService = {
             .padStart(4, '0')
       const userAvatarId = firstMember?.userAvatarId ?? 0
       await familyUserMap.create({ familyId: newFamily.id, userId: currentUserId, nickname, userAvatarId, role: 'admin' }, { transaction })
+      await initFamilyDishCategory({ familyId: newFamily.id, userId: currentUserId, transaction })
       return {
         id: newFamily.id,
         name: newFamily.name,

@@ -9,7 +9,9 @@
     "start": "cross-env NODE_ENV=production node src/app.js",
     "db:init:prod": "NODE_ENV=production node src/scripts/initDatabase.js",
     "db:migrate:dev": "node src/scripts/migrate.js",
-    "db:migrate:prod": "NODE_ENV=production node src/scripts/migrate.js"
+    "db:migrate:prod": "NODE_ENV=production node src/scripts/migrate.js",
+    "db:backfill-dish-categories:dev": "cross-env NODE_ENV=development node src/scripts/backfillFamilyDishCategories.js",
+    "db:backfill-dish-categories:prod": "cross-env NODE_ENV=production node src/scripts/backfillFamilyDishCategories.js"
   },
   "_moduleAliases": {
     "@": "./src"

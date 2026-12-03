@@ -10,7 +10,12 @@ const foodOrderController = {
    */
   getFoodOrderList: asyncHandler(async (req, res) => {
     const familyId = req.family.id
-    const response = await foodOrderService.getFoodOrderList(familyId)
+    const { createId } = req.validated.query
+    const params = {
+      familyId,
+      createId
+    }
+    const response = await foodOrderService.getFoodOrderList(params)
     success(res, response)
   }),
 

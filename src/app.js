@@ -110,10 +110,13 @@ process.on('SIGTERM', () => shutdown('SIGTERM'))
  */
 const startServer = async () => {
   try {
-    // 1. 初始化 Redis
-    await connectRedis()
-
-    console.log('[Redis] Connection established')
+    // 1. 按环境决定是否初始化 Redis
+    if (env.redis.enabled) {
+      await connectRedis()
+      console.log('[Redis] Connection established')
+    } else {
+      console.log('[Redis] Disabled')
+    }
 
     // 2. 验证 MySQL 连接
     await models.sequelize.authenticate()

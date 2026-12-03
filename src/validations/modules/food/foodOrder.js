@@ -2,7 +2,11 @@ const Joi = require('joi')
 const common = require('@/validations/common')
 
 // 获取列表
-const getList = { query: Joi.object({}).unknown(false) }
+const getList = {
+  query: Joi.object({
+    createId: Joi.number().integer().max(2147483647).empty(['', null]).default(0)
+  }).unknown(false)
+}
 // 获取详情
 const getDetail = {
   params: Joi.object({ id: common.requiredNumber.max(2147483647) }).unknown(false),
