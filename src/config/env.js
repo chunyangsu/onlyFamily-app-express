@@ -68,6 +68,8 @@ const env = {
   },
   // Redis配置
   redis: {
+    // 当前仅开发环境启用缓存。
+    enabled: nodeEnv === 'development',
     host: process.env.REDIS_HOST || '127.0.0.1',
     port: Number(process.env.REDIS_PORT || 6379),
     password: process.env.REDIS_PASSWORD || undefined,
