@@ -95,7 +95,8 @@ const help = `历史家庭菜品分类补齐（在项目根目录执行）
   pnpm run db:backfill-dish-categories:prod           生产环境预览
   pnpm run db:backfill-dish-categories:prod --execute  生产环境执行
 
-默认 --dry-run，只读数据库，不连接 Redis。--execute 才会插入数据并清理缓存。
+默认 --dry-run，只读数据库，不连接 Redis。--execute 才会插入数据。
+缓存清理遵循 env.redis.enabled：当前仅开发环境连接并清理 Redis，生产环境跳过。
 排除家庭1及已删除家庭；包含停用但未删除家庭；复制全部分类状态，只补缺失名称。
 重复执行不会覆盖已有分类；创建者取家庭 createId，无效时报告失败，继续处理其他家庭。
 数据库或缓存存在失败时退出码为1。缓存失败时数据库已提交，修复连接后重跑即可。
@@ -118,7 +119,10 @@ const main = async (args = process.argv.slice(2)) => {
   try {
     console.log(`环境：${env.app.nodeEnv}；数据库：${env.database.host}:${env.database.port}/${env.database.name}`)
     await models.sequelize.authenticate()
-    if (execute) {
+    if (execute && !env.redis.enabled) {
+      console.log('[Redis] Disabled，跳过连接及缓存清理')
+    }
+    if (execute && env.redis.enabled) {
       const { createClient } = require('redis')
       // 独立维护脚本不无限重连，也不把失败命令留到以后执行。
       redisClient = createClient({
@@ -134,6 +138,7 @@ const main = async (args = process.argv.slice(2)) => {
       }
     }
     const clearFamilyCache = async (familyId) => {
+      if (!env.redis.enabled) return
       if (!redisClient.isReady) throw new Error('Redis未就绪')
       const controller = new AbortController()
       let timer
