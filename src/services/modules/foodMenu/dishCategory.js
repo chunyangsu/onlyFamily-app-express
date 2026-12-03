@@ -103,6 +103,42 @@ const dishCategoryService = {
       }
       throw error
     }
+  },
+  /**
+   * 在创建家庭的事务内复制默认分类，失败时由调用方整体回滚。
+   * @param {Object} data familyId、userId、transaction（必传）
+   * @returns {Promise<number>} 本次复制的分类数量
+   */
+  initFamilyDishCategory: async ({ familyId, userId, transaction } = {}) => {
+    const templateFamilyId = 1 // 模板家庭id
+    const currentFamilyId = validateId(familyId, '家庭ID')
+    const createId = validateId(userId, '用户ID')
+    if (!transaction) throw new Error('初始化家庭菜品分类必须在创建家庭的事务中执行')
+    if (currentFamilyId === templateFamilyId) throw new Error('模板家庭不能通过复制自身初始化菜品分类，请先配置默认分类')
+
+    // 复制全部状态的分类，不使用仅返回 normal 分类的列表接口或缓存。
+    const templates = await dishCategoryList.findAll({
+      where: { familyId: templateFamilyId },
+      attributes: ['name', 'status'],
+      order: [['id', 'ASC']],
+      raw: true,
+      transaction
+    })
+    if (!templates.length) throw new Error('默认菜品分类未配置，请先为家庭1配置分类')
+
+    // bulkCreate 默认不执行逐条 beforeCreate，显式填写同一批次的创建时间。
+    const createTime = Date.now()
+    const categories = templates.map(({ name, status }) => ({
+      familyId: currentFamilyId,
+      name,
+      status,
+      createId,
+      createTime,
+      updateId: 0,
+      updateTime: 0
+    }))
+    await dishCategoryList.bulkCreate(categories, { transaction, validate: true })
+    return categories.length
   }
 }
 
