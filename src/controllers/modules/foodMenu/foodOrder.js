@@ -2,15 +2,14 @@ const foodOrderService = require('@/services/modules/foodMenu/foodOrder')
 // 引入：封装的异步处理工具
 const asyncHandler = require('@/utils/asyncHandler')
 // 引入：封装的统一响应工具
-const { success, fail } = require('@/utils/responseHandler')
-const codeEnum = require('@/data/enum/code')
+const { success } = require('@/utils/responseHandler')
 
 const foodOrderController = {
   /**
    * 获取食物订单列表
    */
   getFoodOrderList: asyncHandler(async (req, res) => {
-    const familyId = req.headers['family-id']
+    const familyId = req.family.id
     const response = await foodOrderService.getFoodOrderList(familyId)
     success(res, response)
   }),
@@ -20,14 +19,12 @@ const foodOrderController = {
    */
   createFoodOrder: asyncHandler(async (req, res) => {
     const userId = req.user.id
-    const { dishArr, remark } = req.body
-    // 校验必传参数
-    if (!dishArr || !Array.isArray(dishArr) || dishArr.length === 0) {
-      return fail(res, '菜品不能为空', 400, codeEnum.paramInvalid)
-    }
+    const familyId = req.family.id
+    const { dishArr, remark } = req.validated.body
 
     const params = {
       userId,
+      familyId,
       dishArr,
       remark
     }
@@ -39,8 +36,8 @@ const foodOrderController = {
    * 获取食物订单详情
    */
   getFoodOrderDetail: asyncHandler(async (req, res) => {
-    const familyId = req.headers['family-id']
-    const { id } = req.params
+    const familyId = req.family.id
+    const { id } = req.validated.params
     const params = {
       familyId,
       id

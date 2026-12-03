@@ -11,10 +11,10 @@ const publicRoutes = [
 ]
 
 /**
- * 全局鉴权中间件
+ * 全局用户鉴权中间件（仅负责登录身份，家庭权限由 familyAuthMiddleware 校验）
  * 验证 JWT Token
  */
-const authMiddleware = (req, res, next) => {
+const userAuthMiddleware = (req, res, next) => {
   // 1. 判断是否属于公开接口
   const isPublicRoute = publicRoutes.some((route) => route.method === req.method && route.path === req.path)
 
@@ -56,4 +56,4 @@ const authMiddleware = (req, res, next) => {
   }
 }
 
-module.exports = authMiddleware
+module.exports = userAuthMiddleware

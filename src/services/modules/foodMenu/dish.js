@@ -1,18 +1,114 @@
 const { Op } = require('sequelize')
-const { dishCategoryList, dishList } = require('@/models')
+const { dishCategoryList, dishList, attachmentList } = require('@/models')
 const { getAttachmentList } = require('@/services/common/attachment')
+const codeEnum = require('@/data/enum/code')
+const redisKeys = require('@/data/constants/redisKeys')
+const redisTTL = require('@/data/constants/redisTTL')
+const { getCache, setCache } = require('@/utils/redisCache')
+const { invalidateDishCache } = require('@/utils/dishCache')
+
+const invalidParam = (message) => {
+  const error = new Error(message)
+  error.status = 400
+  error.code = codeEnum.paramInvalid
+  return error
+}
+
+const validateId = (value, label) => {
+  if (!['string', 'number'].includes(typeof value) || !/^[1-9]\d*$/.test(String(value)) || !Number.isSafeInteger(Number(value)) || Number(value) > 2147483647) {
+    throw invalidParam(`${label}必须为有效正整数`)
+  }
+  return Number(value)
+}
+
+const validateName = (value, required = false) => {
+  if (!required && value === undefined) return ''
+  if (typeof value !== 'string' || value.trim().length > 50 || (required && !value.trim())) {
+    throw invalidParam('菜品名称必须为不超过50个字符的字符串且新增时不能为空')
+  }
+  return value.trim()
+}
+
+const parseCategoryIds = (value) => {
+  if (value === undefined || value === '') return []
+  const ids = typeof value === 'string' ? value.split(',').map((id) => id.trim()) : value
+  if (!Array.isArray(ids)) throw invalidParam('分类ID必须为逗号分隔的正整数')
+  return [...new Set(ids.map((id) => validateId(id, '分类ID')))]
+}
+
+const isPositiveId = (value) => Number.isInteger(value) && value > 0 && value <= 2147483647
+const isValidCachedCategory = (item, familyId) =>
+  item !== null &&
+  typeof item === 'object' &&
+  !Array.isArray(item) &&
+  isPositiveId(item.id) &&
+  item.familyId === familyId &&
+  item.status === 'normal' &&
+  typeof item.name === 'string' &&
+  item.name.trim().length > 0 &&
+  item.name.length <= 50
+
+const isValidCachedDish = (item, familyId) =>
+  isValidCachedCategory(item, familyId) && isPositiveId(item.categoryId) && isPositiveId(item.mainImageId) && !Object.hasOwn(item, 'mainImageUrl') && !Object.hasOwn(item, 'expiresTime')
+
+const isValidPageCache = (value, familyId, page, pageSize) =>
+  value !== null &&
+  typeof value === 'object' &&
+  Number.isSafeInteger(value.total) &&
+  value.total >= 0 &&
+  Array.isArray(value.list) &&
+  value.list.length === Math.max(0, Math.min(pageSize, value.total - (page - 1) * pageSize)) &&
+  value.list.every((item) => isValidCachedDish(item, familyId))
+
+const isValidGroupCache = (value, familyId) =>
+  value !== null &&
+  typeof value === 'object' &&
+  Array.isArray(value.categoryList) &&
+  Array.isArray(value.dishes) &&
+  value.categoryList.every((item) => isValidCachedCategory(item, familyId)) &&
+  value.dishes.every((item) => isValidCachedDish(item, familyId))
+
+// 即使历史数据错误地引用了外家庭附件，也不能为其生成签名 URL
+const withMainImageUrls = async (dishes, familyId) => {
+  const mainImageIds = [
+    ...new Set(
+      dishes
+        .map((dish) => dish.mainImageId)
+        .filter((id) => Number(id) > 0)
+        .map(String)
+    )
+  ]
+  const attachments = mainImageIds.length ? await getAttachmentList(mainImageIds, { familyId }) : []
+  const attachmentMap = new Map(attachments.map((attachment) => [String(attachment.id), attachment]))
+  return dishes.map((dish) => {
+    const attachment = attachmentMap.get(String(dish.mainImageId))
+    return { ...dish, mainImageUrl: attachment?.url ?? '', expiresTime: attachment?.url ? (attachment.expiresTime ?? null) : null }
+  })
+}
 
 const dishService = {
   /**
    * 获取菜品列表
-   * @param {Object} query 查询条件，page 默认1，limit 默认4
+   * @param {Object} query familyId、name、page（默认1）、pageSize（默认4）
    */
   getDishList: async (query = {}) => {
-    const { name, page = 1, limit = 4 } = query
-    const where = {}
-    if (name?.trim()) {
+    const { familyId, name, page = 1, pageSize = 4 } = query
+    const currentFamilyId = validateId(familyId, '家庭ID')
+    const currentPage = validateId(page, '页码')
+    const limit = validateId(pageSize, '每页条数')
+    if (limit > 100) throw invalidParam('每页条数不能超过100')
+    const keyword = validateName(name)
+    const cacheKey = redisKeys.food.dish.list(currentFamilyId, currentPage, limit)
+    if (!keyword) {
+      const cached = await getCache(cacheKey)
+      if (isValidPageCache(cached, currentFamilyId, currentPage, limit)) {
+        return { total: cached.total, list: await withMainImageUrls(cached.list, currentFamilyId) }
+      }
+    }
+    const where = { familyId: currentFamilyId, status: 'normal' }
+    if (keyword) {
       where.name = {
-        [Op.like]: `%${name.trim()}%`
+        [Op.like]: `%${keyword}%`
       }
     }
 
@@ -23,99 +119,94 @@ const dishService = {
         ['id', 'DESC']
       ],
       limit: limit,
-      offset: (page - 1) * limit,
+      offset: (currentPage - 1) * limit,
       raw: true
     })
 
-    // 仅批量获取当前页菜品的主图 URL，避免重复查询附件或生成签名 URL
-    const mainImageIds = [
-      ...new Set(
-        dishes
-          .map((dish) => dish.mainImageId)
-          .filter((id) => Number(id) > 0)
-          .map(String)
-      )
-    ]
-    const attachments = mainImageIds.length ? await getAttachmentList(mainImageIds) : []
-    const attachmentMap = new Map(attachments.map((attachment) => [String(attachment.id), attachment]))
-
+    // 只保存数据库原始数据，不缓存有过期时间的OSS签名链接
+    if (!keyword) await setCache(cacheKey, { total: count, list: dishes }, redisTTL.medium)
     return {
       total: count,
-      list: dishes.map((dish) => ({
-        ...dish,
-        mainImageUrl: attachmentMap.get(String(dish.mainImageId))?.url ?? '',
-        expiresTime: attachmentMap.get(String(dish.mainImageId))?.url ? (attachmentMap.get(String(dish.mainImageId)).expiresTime ?? null) : null
-      }))
+      list: await withMainImageUrls(dishes, currentFamilyId)
     }
   },
   /**
    * 获取菜品列表(按菜品分类分组)
    */
-  getDishGroupList: async (query) => {
+  getDishGroupList: async (query = {}) => {
     const { name, categoryIds, familyId } = query
+    const currentFamilyId = validateId(familyId, '家庭ID')
+    const keyword = validateName(name)
+    const categoryIdArr = parseCategoryIds(categoryIds)
+    // 无名称搜索时共用家庭完整数据缓存，分类筛选在缓存读写之后执行。
+    const useCache = !keyword
+    const cacheKey = redisKeys.food.dish.groupList(currentFamilyId)
+    const cached = useCache ? await getCache(cacheKey) : null
+    let categoryList
+    let dishes
 
-    let categoryIdArr = []
-    if (categoryIds && categoryIds !== '') {
-      categoryIdArr = categoryIds.split(',').map((id) => Number(id.trim()))
-      // 去重
-      categoryIdArr = [...new Set(categoryIdArr)]
+    if (isValidGroupCache(cached, currentFamilyId)) {
+      categoryList = cached.categoryList
+      dishes = cached.dishes
+    } else {
+      // 2. 构建分类查询条件
+      const categoryWhere = {
+        familyId: currentFamilyId,
+        status: 'normal'
+      }
+      if (!useCache && categoryIdArr.length) {
+        categoryWhere.id = {
+          [Op.in]: categoryIdArr
+        }
+      }
+
+      // 3. 构建菜品查询条件
+      const dishWhere = {
+        familyId: currentFamilyId,
+        status: 'normal'
+      }
+      if (keyword) {
+        dishWhere.name = {
+          [Op.like]: `%${keyword}%`
+        }
+      }
+      if (!useCache && categoryIdArr.length) {
+        dishWhere.categoryId = {
+          [Op.in]: categoryIdArr
+        }
+      }
+      // 4. 查询分类和菜品
+      const results = await Promise.all([
+        dishCategoryList.findAll({
+          where: categoryWhere,
+          order: [['id', 'ASC']],
+          raw: true
+        }),
+
+        dishList.findAll({
+          where: dishWhere,
+          order: [['id', 'DESC']],
+          raw: true
+        })
+      ])
+      categoryList = results[0]
+      dishes = results[1]
+
+      if (useCache) await setCache(cacheKey, { categoryList, dishes }, redisTTL.medium)
     }
 
-    // 2. 构建分类查询条件
-    const categoryWhere = {
-      // familyId
-    }
+    // 不将筛选后的数据回写到家庭公共缓存，避免不同分类查询互相污染。
     if (categoryIdArr.length) {
-      categoryWhere.id = {
-        [Op.in]: categoryIdArr
-      }
+      const selectedCategoryIds = new Set(categoryIdArr)
+      categoryList = categoryList.filter((category) => selectedCategoryIds.has(category.id))
     }
 
-    // 3. 构建菜品查询条件
-    const dishWhere = {
-      // familyId
-    }
-    if (name?.trim()) {
-      dishWhere.name = {
-        [Op.like]: `%${name.trim()}%`
-      }
-    }
-    if (categoryIdArr.length) {
-      dishWhere.categoryId = {
-        [Op.in]: categoryIdArr
-      }
-    }
-    // 4. 查询分类和菜品
-    const [categoryList, dishes] = await Promise.all([
-      dishCategoryList.findAll({
-        where: categoryWhere,
-        order: [['id', 'ASC']],
-        raw: true
-      }),
-
-      dishList.findAll({
-        where: dishWhere,
-        order: [['id', 'DESC']],
-        raw: true
-      })
-    ])
-
-    // 批量获取主图 URL，避免逐个菜品查询附件或重复生成签名 URL
-    const mainImageIds = [
-      ...new Set(
-        dishes
-          .map((dish) => dish.mainImageId)
-          .filter((id) => Number(id) > 0)
-          .map(String)
-      )
-    ]
-    const attachments = mainImageIds.length ? await getAttachmentList(mainImageIds) : []
-    const attachmentMap = new Map(attachments.map((attachment) => [String(attachment.id), attachment]))
-    const dishesWithMainImageUrl = dishes.map((dish) => ({
-      ...dish,
-      mainImageUrl: attachmentMap.get(String(dish.mainImageId))?.url ?? '',
-      expiresTime: attachmentMap.get(String(dish.mainImageId))?.url ? (attachmentMap.get(String(dish.mainImageId)).expiresTime ?? null) : null
-    }))
+    // 只为实际返回分类中的菜品生成主图 URL。
+    const validCategoryIds = new Set(categoryList.map((category) => category.id))
+    const dishesWithMainImageUrl = await withMainImageUrls(
+      dishes.filter((dish) => validCategoryIds.has(dish.categoryId)),
+      currentFamilyId
+    )
 
     // 5. 根据分类ID分组菜品
     const categories = categoryList.map((category) => {
@@ -128,7 +219,7 @@ const dishService = {
       }
     })
 
-    // 6. 搜索时只返回存在匹配菜品的分类
+    // 保持原有返回结构，包含当前家庭的空分类。
     const resultCategories = categories
 
     // 7. 返回结果
@@ -140,10 +231,38 @@ const dishService = {
   },
   /**
    * 创建菜品
-   * @param {Object} formData 对象参数
+   * @param {Object} data 对象参数
    */
-  createDish: async (formData) => {
-    const newData = await dishList.create(formData)
+  createDish: async (data = {}) => {
+    const { userId, familyId, name, mainImageId, categoryId, introduction, makeProcess, price } = data
+    const params = {
+      familyId: validateId(familyId, '家庭ID'),
+      name: validateName(name, true),
+      mainImageId: validateId(mainImageId, '主图ID'),
+      categoryId: validateId(categoryId, '分类ID'),
+      introduction,
+      makeProcess,
+      price,
+      createId: validateId(userId, '用户ID')
+    }
+
+    // 不按创建人隔离：同一家庭成员共享菜品；关联资源必须属于同一家庭
+    const category = await dishCategoryList.findOne({
+      where: { id: params.categoryId, familyId: params.familyId, status: 'normal' },
+      attributes: ['id'],
+      raw: true
+    })
+    if (!category) throw invalidParam('菜品分类不存在或不属于当前家庭')
+
+    const mainImage = await attachmentList.findOne({
+      where: { id: params.mainImageId, familyId: params.familyId, status: 'normal' },
+      attributes: ['id'],
+      raw: true
+    })
+    if (!mainImage) throw invalidParam('菜品主图不存在或不属于当前家庭')
+
+    const newData = await dishList.create(params)
+    await invalidateDishCache(params.familyId)
     return newData
   }
 }

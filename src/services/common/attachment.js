@@ -5,14 +5,26 @@ const { getSignedOssUrl } = require('@/config/oss')
 const attachmentService = {
   /**
    * 获取附件列表
-   * idArr
+   * options.familyId 可选；传入时仅查询该家庭的正常附件，其他调用保持原有行为。
    */
-  getAttachmentList: async (idArr) => {
+  getAttachmentList: async (idArr, options = {}) => {
+    const where = {}
+    if (options.familyId !== undefined) {
+      const familyId = options.familyId
+      if (!['string', 'number'].includes(typeof familyId) || !/^[1-9]\d*$/.test(String(familyId)) || !Number.isSafeInteger(Number(familyId)) || Number(familyId) > 2147483647) {
+        const error = new Error('家庭ID必须为有效正整数')
+        error.status = 400
+        throw error
+      }
+      where.familyId = Number(familyId)
+      where.status = 'normal'
+    }
     // 去重，避免重复查询；后续仍可按原始 ids 顺序组装
     const tempIdArr = [...new Set(idArr)]
 
     const attachments = await attachmentList.findAll({
       where: {
+        ...where,
         id: {
           [Op.in]: tempIdArr
         }
