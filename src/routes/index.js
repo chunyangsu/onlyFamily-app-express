@@ -2,8 +2,8 @@
 const express = require('express')
 const path = require('path')
 const autoLoadModules = require('@/utils/autoLoader')
-// 引入鉴权中间件
-const authMiddleware = require('@/middlewares/authMiddleware')
+// 引入用户鉴权中间件
+const userAuthMiddleware = require('@/middlewares/userAuthMiddleware')
 
 const router = express.Router()
 
@@ -11,7 +11,7 @@ const router = express.Router()
 const loadedRoutes = autoLoadModules(path.join(__dirname))
 
 // 统一进行 Token 拦截
-router.use(authMiddleware)
+router.use(userAuthMiddleware)
 
 loadedRoutes.forEach(({ name, content }) => {
   // 过滤掉index.js

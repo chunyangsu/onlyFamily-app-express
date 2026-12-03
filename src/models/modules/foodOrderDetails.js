@@ -16,7 +16,7 @@ const foodOrderDetails = sequelize.define(
       type: DataTypes.INTEGER,
       allowNull: false,
       defaultValue: 0, // 默认值为0
-      comment: '食物订单id'
+      comment: '食物订单id；家庭归属继承自订单主表'
     },
     dishId: {
       type: DataTypes.INTEGER,
@@ -91,9 +91,7 @@ const foodOrderDetails = sequelize.define(
     // 核心配置项
     tableName: 'food_order_details', // 指定数据库中的真实表名
     timestamps: false, // 关闭自动时间戳管理
-    createdAt: 'createTime', // 将 createdAt 映射到 createTime 字段
-    updatedAt: 'updateTime', // 将 updatedAt 映射到 updateTime 字段
-    // 生命周期钩子，自动处理 BIGINT 时间戳
+    // 生命周期钩子
     hooks: {
       // 在创建数据之前，自动填入当前时间戳(注：批量插入数据时不会触发)
       beforeCreate: (instance) => {

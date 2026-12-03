@@ -7,15 +7,34 @@ const getList = {
     name: common.optionalString(50),
     ...common.pagination,
     pageSize: common.pagination.pageSize.default(4)
-  }).unknown(true)
+  }).unknown(false)
+}
+
+// 保持 categoryIds=1,2 的调用形式，统一转换为去重后的正整数数组。
+const getGroupList = {
+  query: Joi.object({
+    name: common.optionalString(50),
+    categoryIds: Joi.string()
+      .trim()
+      .allow('')
+      .custom((value, helpers) => {
+        if (!value) return []
+        const ids = value.split(',').map((id) => id.trim())
+        if (ids.some((id) => !/^[1-9]\d*$/.test(id) || !Number.isSafeInteger(Number(id)) || Number(id) > 2147483647)) {
+          return helpers.error('any.invalid')
+        }
+        return [...new Set(ids.map(Number))]
+      })
+      .default([])
+  }).unknown(false)
 }
 
 // 新增菜品
 const create = {
   body: Joi.object({
     name: common.requiredString(50),
-    mainImageId: common.requiredNumber,
-    categoryId: common.requiredNumber,
+    mainImageId: common.requiredNumber.max(2147483647),
+    categoryId: common.requiredNumber.max(2147483647),
     introduction: common.optionalString(255),
     makeProcess: common.optionalString(2000),
     price: common.requiredMoney
@@ -24,5 +43,6 @@ const create = {
 
 module.exports = {
   getList,
+  getGroupList,
   create
 }

@@ -11,13 +11,13 @@ const dishController = {
    * 获取菜品列表
    */
   getDishList: asyncHandler(async (req, res) => {
-    const familyId = req.headers['family-id']
+    const familyId = req.family.id
     const { name, page, pageSize } = req.validated.query
     const query = {
+      familyId,
       name,
       page,
-      pageSize,
-      familyId
+      pageSize
     }
     const list = await dishService.getDishList(query)
     success(res, list)
@@ -27,12 +27,12 @@ const dishController = {
    * 获取菜品列表(按菜品分类分组)
    */
   getDishGroupList: asyncHandler(async (req, res) => {
-    const familyId = req.headers['family-id']
-    const { name, categoryIds } = req.query
+    const familyId = req.family.id
+    const { name, categoryIds } = req.validated.query
     const query = {
+      familyId,
       name,
-      categoryIds,
-      familyId
+      categoryIds
     }
     const list = await dishService.getDishGroupList(query)
     success(res, list)
@@ -43,17 +43,18 @@ const dishController = {
    */
   createDish: asyncHandler(async (req, res) => {
     const userId = req.user.id
-    const familyId = req.headers['family-id']
+    const familyId = req.family.id
     const { name, mainImageId, categoryId, introduction, makeProcess, price } = req.validated.body
 
     const params = {
+      userId,
+      familyId,
       name,
       mainImageId,
       categoryId,
       introduction,
       makeProcess,
-      price,
-      createId: userId
+      price
     }
     // 调用service中的方法
     const newData = await dishService.createDish(params)
