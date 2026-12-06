@@ -106,6 +106,20 @@ const familyController = {
     }
     const newData = await familyService.joinFamily(params)
     success(res, newData)
+  }),
+  /**
+   * 删除家庭
+   */
+  deleteFamily: asyncHandler(async (req, res) => {
+    const userId = req.user.id
+    const familyId = req.validated.params.id
+    // 调用service中的方法
+    const params = {
+      userId,
+      familyId
+    }
+    const newData = await familyService.deleteFamily(params)
+    success(res, newData, '家庭删除成功')
   })
 }
 

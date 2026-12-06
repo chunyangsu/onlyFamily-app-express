@@ -37,4 +37,17 @@ const joinFamily = {
   body: Joi.object({ invitationCode }).unknown(false)
 }
 
-module.exports = { createFamily, updateFamilyAvatar, createInvitationCode, getInvitationDetail, joinFamily }
+// 删除目标只取自路径；不接受客户端指定操作人、状态或删除时间。
+const deleteFamily = {
+  params: Joi.object({
+    id: Joi.string()
+      .pattern(/^[1-9]\d*$/)
+      .max(10)
+      .custom((value, helpers) => (Number(value) <= 2147483647 ? value : helpers.error('any.invalid')))
+      .required()
+  }).unknown(false),
+  body: Joi.object({}).unknown(false),
+  query: Joi.object({}).unknown(false)
+}
+
+module.exports = { createFamily, updateFamilyAvatar, createInvitationCode, getInvitationDetail, joinFamily, deleteFamily }

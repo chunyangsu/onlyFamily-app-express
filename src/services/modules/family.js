@@ -7,6 +7,7 @@ const { generateInvitationCode, hashInvitationCode } = require('@/utils/invitati
 const env = require('@/config/env')
 const familyValidation = require('@/validations/modules/family')
 const codeEnum = require('@/data/enum/code')
+const { clearDeletedFamilyCache } = require('@/utils/familyCache')
 
 const familyService = {
   /**
@@ -502,6 +503,64 @@ const familyService = {
         // 成员关系和邀请消费已提交；前端可通过家庭详情接口重新获取头像地址
       }
     }
+    return result
+  },
+  /**
+   * 删除家庭
+   * 仅管理员可执行；保留全部关联记录和附件，不提供恢复操作。
+   * @param {Object} data userId、familyId
+   * @returns {Promise<Object>} 被删除的家庭id
+   */
+  deleteFamily: async (data) => {
+    const { userId, familyId } = data || {}
+    // 定义统一抛错方法
+    const reject = (message, status = 403) => {
+      const error = new Error(message)
+      error.status = status
+      if (status === 400) error.code = codeEnum.paramInvalid
+      throw error
+    }
+    // 校验参数
+    const validId = (value) => ['string', 'number'].includes(typeof value) && /^[1-9]\d*$/.test(String(value)) && Number.isSafeInteger(Number(value)) && Number(value) <= 2147483647
+    if (![userId, familyId].every(validId)) reject('用户和家庭 ID 必须为有效正整数', 400)
+    // 验证通过后统一转换成数字
+    const ids = { userId: Number(userId), familyId: Number(familyId) }
+
+    // 事务内检查权限和状态、软删除
+    const remove = async (transaction) => {
+      // 与现有家庭写操作保持用户→家庭→成员的锁顺序；锁内重新确认权限和状态
+      const options = { transaction, lock: transaction.LOCK.UPDATE }
+      const user = await userList.findOne({ where: { id: ids.userId, status: 'normal' }, attributes: ['id'], ...options })
+      if (!user) reject('用户不存在或已停用')
+      const family = await familyList.findOne({ where: { id: ids.familyId }, attributes: ['id', 'status', 'deleteTime'], ...options })
+      if (!family) reject('家庭不存在', 404)
+      const member = await familyUserMap.findOne({ where: { familyId: ids.familyId, userId: ids.userId }, attributes: ['role'], ...options })
+      if (!member || member.role !== 'admin') reject('仅家庭管理员可删除家庭')
+      if (family.status === 'deleted' || Number(family.deleteTime) > 0) reject('家庭已删除，无法恢复', 410)
+      if (family.status !== 'normal' || Number(family.deleteTime) !== 0) reject('家庭状态异常，无法删除', 409)
+
+      const now = Date.now()
+      // 显式更新全部审计字段，bulk update 不依赖逐条 beforeUpdate hook。
+      const [affected] = await familyList.update(
+        { status: 'deleted', deleteId: ids.userId, deleteTime: now, updateId: ids.userId, updateTime: now },
+        { where: { id: ids.familyId, status: 'normal', deleteTime: 0 }, transaction }
+      )
+      if (affected !== 1) reject('家庭状态已改变，请刷新后重试', 409)
+      return { id: ids.familyId }
+    }
+
+    let result
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        result = await sequelize.transaction(remove)
+        break
+      } catch (error) {
+        const databaseCode = error.original?.code || error.parent?.code
+        if (attempt === 2 || !['ER_LOCK_DEADLOCK', 'ER_LOCK_WAIT_TIMEOUT'].includes(databaseCode)) throw error
+      }
+    }
+    // 数据库提交后才清缓存；失败由补偿任务重试，不能报告已成功的删除失败
+    await clearDeletedFamilyCache(ids.familyId)
     return result
   }
 }

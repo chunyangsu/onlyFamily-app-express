@@ -14,6 +14,7 @@ const errorMiddleware = require('@/middlewares/errorMiddleware')
 const requestLoggerMiddleware = require('@/logger/requestLoggerMiddleware')
 // 引入redis
 const { connectRedis, disconnectRedis } = require('@/config/redis')
+const { startFamilyCacheCleanup, stopFamilyCacheCleanup } = require('@/utils/familyCache')
 
 const port = env.app.port
 
@@ -42,6 +43,7 @@ let isShuttingDown = false
  * 关闭基础设施连接
  */
 const closeResources = async () => {
+  stopFamilyCacheCleanup()
   // 关闭 Redis
   try {
     await disconnectRedis()
@@ -120,6 +122,7 @@ const startServer = async () => {
 
     // 2. 验证 MySQL 连接
     await models.sequelize.authenticate()
+    startFamilyCacheCleanup()
 
     console.log('[MySQL] Connection established')
 

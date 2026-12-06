@@ -58,13 +58,18 @@ const setCache = async (key, value, expire = 300) => {
 /**
  * 删除缓存
  * @param {string} key 缓存 Key
+ * @param {Object} options throwOnError 为 true 时向调用方报告断线/失败，以便补偿。
  * @returns {Promise<number>}
  */
-const deleteCache = async (key) => {
-  if (!redisClient.isReady) return 0
+const deleteCache = async (key, { throwOnError = false } = {}) => {
+  if (!redisClient.isReady) {
+    if (throwOnError) throw new Error('Redis is not ready')
+    return 0
+  }
   try {
     return await runCacheCommand((client) => client.del(key))
   } catch (error) {
+    if (throwOnError) throw error
     console.error('Redis Delete cache error:', error)
     return 0
   }
@@ -73,9 +78,13 @@ const deleteCache = async (key) => {
 /**
  * 扫描并分批删除指定业务范围的缓存，调用方必须提供限定家庭/业务的模式。
  * 整次扫描共用500ms上限；失败时可能已删除部分键，由TTL兜底剩余缓存。
+ * throwOnError 为 true 时报告失败；默认保持原有降级行为。
  */
-const deleteCacheByPattern = async (pattern) => {
-  if (!redisClient.isReady) return 0
+const deleteCacheByPattern = async (pattern, { throwOnError = false } = {}) => {
+  if (!redisClient.isReady) {
+    if (throwOnError) throw new Error('Redis is not ready')
+    return 0
+  }
   try {
     return await runCacheCommand(async (client, signal) => {
       let cursor = '0'
@@ -93,6 +102,7 @@ const deleteCacheByPattern = async (pattern) => {
       return deleted
     })
   } catch (error) {
+    if (throwOnError) throw error
     console.error('Redis Delete cache by pattern error:', error)
     return 0
   }

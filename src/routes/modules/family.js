@@ -4,7 +4,7 @@ const router = express.Router()
 const familyController = require('@/controllers/modules/family')
 const validateMiddleware = require('@/middlewares/validateMiddleware')
 const familyValidation = require('@/validations/modules/family')
-const { getFamilyList, createFamily, joinFamily, getFamilyDetail, getFamilyMemberList, updateFamilyAvatar, createInvitationCode, getInvitationDetail } = familyController
+const { getFamilyList, createFamily, joinFamily, getFamilyDetail, getFamilyMemberList, updateFamilyAvatar, createInvitationCode, getInvitationDetail, deleteFamily } = familyController
 
 // 获取家庭列表
 router.get('/getList', getFamilyList)
@@ -29,5 +29,11 @@ router.post('/invitation/getDetail', validateMiddleware(familyValidation.getInvi
 
 // 加入家庭(使用邀请码)
 router.post('/invitation/join', validateMiddleware(familyValidation.joinFamily), joinFamily)
+
+// 退出家庭
+// router.get('/getDetail/:id', getFamilyDetail)
+
+// 删除家庭
+router.delete('/delete/:id', validateMiddleware(familyValidation.deleteFamily), deleteFamily)
 
 module.exports = router
