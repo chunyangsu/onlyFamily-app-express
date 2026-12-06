@@ -10,8 +10,8 @@ const getList = {
   }).unknown(false)
 }
 
-// 保持 categoryIds=1,2 的调用形式，统一转换为去重后的正整数数组。
-const getGroupList = {
+// 获取菜单列表
+const getFoodMenuList = {
   query: Joi.object({
     name: common.optionalString(50),
     categoryIds: Joi.string()
@@ -29,7 +29,7 @@ const getGroupList = {
   }).unknown(false)
 }
 
-// 新增菜品
+// 新建菜谱
 const create = {
   body: Joi.object({
     name: common.requiredString(50),
@@ -43,6 +43,6 @@ const create = {
 
 module.exports = {
   getList,
-  getGroupList,
+  getFoodMenuList,
   create
 }

@@ -1,10 +1,10 @@
 // 菜品分类管理
 const express = require('express')
 const router = express.Router()
-const dishCategoryController = require('@/controllers/modules/foodMenu/dishCategory')
+const dishCategoryController = require('@/controllers/modules/kitchen/dishCategory')
 const familyAuthMiddleware = require('@/middlewares/familyAuthMiddleware')
 const validateMiddleware = require('@/middlewares/validateMiddleware')
-const dishCategoryValidation = require('@/validations/modules/food/dishCategory')
+const dishCategoryValidation = require('@/validations/modules/kitchen/dishCategory')
 const { getDishCategoryList, createDishCategory } = dishCategoryController
 
 // 登录鉴权由 routes/index.js 统一执行；分类接口额外要求属于当前家庭。

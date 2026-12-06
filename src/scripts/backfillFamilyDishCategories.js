@@ -4,13 +4,14 @@ const redisKeys = require('../data/constants/redisKeys')
 const TEMPLATE_FAMILY_ID = 1
 
 // 使用数据库的字符串比较规则判断同名，与 (familyId, name) 唯一索引保持一致。
-const findMissingCategories = (sequelize, familyId, transaction) => sequelize.query(
-  'SELECT t.`name`, t.`status` FROM `dish_category_list` t ' +
-    'WHERE t.`familyId` = :templateFamilyId AND NOT EXISTS (' +
-    'SELECT 1 FROM `dish_category_list` c WHERE c.`familyId` = :familyId AND c.`name` = t.`name`) ' +
-    'ORDER BY t.`id` ASC',
-  { replacements: { templateFamilyId: TEMPLATE_FAMILY_ID, familyId }, type: QueryTypes.SELECT, transaction }
-)
+const findMissingCategories = (sequelize, familyId, transaction) =>
+  sequelize.query(
+    'SELECT t.`name`, t.`status` FROM `dish_category_list` t ' +
+      'WHERE t.`familyId` = :templateFamilyId AND NOT EXISTS (' +
+      'SELECT 1 FROM `dish_category_list` c WHERE c.`familyId` = :familyId AND c.`name` = t.`name`) ' +
+      'ORDER BY t.`id` ASC',
+    { replacements: { templateFamilyId: TEMPLATE_FAMILY_ID, familyId }, type: QueryTypes.SELECT, transaction }
+  )
 
 /**
  * 补齐未删除家庭缺少的模板分类。默认只预览；每个家庭单独提交，可重复执行。
@@ -20,13 +21,18 @@ const backfillFamilyDishCategories = async ({ models, execute = false, clearFami
   const { sequelize, familyList, dishCategoryList } = models
   if (execute && typeof clearFamilyCache !== 'function') throw new Error('执行模式必须提供家庭缓存清理方法')
   const templates = await dishCategoryList.findAll({
-    where: { familyId: TEMPLATE_FAMILY_ID }, attributes: ['name', 'status'], order: [['id', 'ASC']], raw: true
+    where: { familyId: TEMPLATE_FAMILY_ID },
+    attributes: ['name', 'status'],
+    order: [['id', 'ASC']],
+    raw: true
   })
   if (!templates.length) throw new Error('默认菜品分类未配置，请先为家庭1配置分类')
 
   const families = await familyList.findAll({
     where: { id: { [Op.ne]: TEMPLATE_FAMILY_ID }, deleteTime: 0 },
-    attributes: ['id', 'createId'], order: [['id', 'ASC']], raw: true
+    attributes: ['id', 'createId'],
+    order: [['id', 'ASC']],
+    raw: true
   })
   const summary = { mode: execute ? 'execute' : 'dry-run', total: families.length, changed: 0, skipped: 0, categories: 0, failed: [], cacheFailed: [] }
   logger.log(`模式：${summary.mode}；模板分类：${templates.length}；待检查家庭：${families.length}`)
@@ -35,8 +41,11 @@ const backfillFamilyDishCategories = async ({ models, execute = false, clearFami
     if (execute) {
       // 多个补齐进程处理同一家庭时串行执行；重新检查是否已被删除。
       family = await familyList.findOne({
-        where: { id: family.id, deleteTime: 0 }, attributes: ['id', 'createId'],
-        transaction, lock: transaction.LOCK.UPDATE, raw: true
+        where: { id: family.id, deleteTime: 0 },
+        attributes: ['id', 'createId'],
+        transaction,
+        lock: transaction.LOCK.UPDATE,
+        raw: true
       })
       if (!family) return { deleted: true, names: [] }
     }
@@ -48,9 +57,18 @@ const backfillFamilyDishCategories = async ({ models, execute = false, clearFami
     }
     if (execute) {
       const createTime = Date.now()
-      await dishCategoryList.bulkCreate(missing.map(({ name, status }) => ({
-        familyId: family.id, name, status, createId, createTime, updateId: 0, updateTime: 0
-      })), { transaction, validate: true })
+      await dishCategoryList.bulkCreate(
+        missing.map(({ name, status }) => ({
+          familyId: family.id,
+          name,
+          status,
+          createId,
+          createTime,
+          updateId: 0,
+          updateTime: 0
+        })),
+        { transaction, validate: true }
+      )
     }
     return { names: missing.map(({ name }) => name) }
   }
@@ -58,9 +76,7 @@ const backfillFamilyDishCategories = async ({ models, execute = false, clearFami
   for (const family of families) {
     let result
     try {
-      result = execute
-        ? await sequelize.transaction((transaction) => processFamily(family, transaction))
-        : await processFamily(family)
+      result = execute ? await sequelize.transaction((transaction) => processFamily(family, transaction)) : await processFamily(family)
     } catch (error) {
       summary.failed.push({ familyId: family.id, message: error.message })
       logger.error(`家庭 ${family.id} 处理失败${execute ? '（该家庭事务已回滚）' : ''}：${error.message}`)
@@ -128,7 +144,8 @@ const main = async (args = process.argv.slice(2)) => {
       redisClient = createClient({
         disableOfflineQueue: true,
         socket: { host: env.redis.host, port: env.redis.port, connectTimeout: 3000, reconnectStrategy: false },
-        password: env.redis.password, database: env.redis.database
+        password: env.redis.password,
+        database: env.redis.database
       })
       redisClient.on('error', (error) => console.error(`Redis连接错误：${error.message}`))
       try {
@@ -144,9 +161,7 @@ const main = async (args = process.argv.slice(2)) => {
       let timer
       try {
         await Promise.race([
-          redisClient.withAbortSignal(controller.signal).del([
-            redisKeys.food.dishCategory.list(familyId), redisKeys.food.dish.groupList(familyId)
-          ]),
+          redisClient.withAbortSignal(controller.signal).del([redisKeys.kitchen.dishCategory.list(familyId), redisKeys.kitchen.recipe.groupList(familyId)]),
           new Promise((resolve, reject) => {
             timer = setTimeout(() => {
               reject(new Error('Redis清理缓存超时'))

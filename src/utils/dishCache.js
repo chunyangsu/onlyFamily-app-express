@@ -6,7 +6,7 @@ const invalidateDishCache = async (familyId) => {
   if (!Number.isInteger(familyId) || familyId < 1 || familyId > 2147483647) {
     throw new Error('清理菜品缓存必须提供有效家庭ID')
   }
-  await Promise.all([deleteCacheByPattern(redisKeys.food.dish.listPattern(familyId)), deleteCache(redisKeys.food.dish.groupList(familyId))])
+  await Promise.all([deleteCacheByPattern(redisKeys.kitchen.recipe.listPattern(familyId)), deleteCache(redisKeys.kitchen.recipe.groupList(familyId))])
 }
 
 module.exports = { invalidateDishCache }

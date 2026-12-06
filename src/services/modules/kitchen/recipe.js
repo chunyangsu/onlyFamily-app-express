@@ -1,5 +1,5 @@
 const { Op } = require('sequelize')
-const { dishCategoryList, dishList, attachmentList } = require('@/models')
+const { dishCategoryList, recipeList, attachmentList } = require('@/models')
 const { getAttachmentList } = require('@/services/common/attachment')
 const codeEnum = require('@/data/enum/code')
 const redisKeys = require('@/data/constants/redisKeys')
@@ -66,7 +66,7 @@ const isValidGroupCache = (value, familyId) =>
   Array.isArray(value.categoryList) &&
   Array.isArray(value.dishes) &&
   value.categoryList.every((item) => isValidCachedCategory(item, familyId)) &&
-  value.dishes.every((item) => isValidCachedDish(item, familyId))
+  value.dishes.every((item) => isValidCachedDish(item, familyId) && (item.isPublish === true || item.isPublish === 1))
 
 // 即使历史数据错误地引用了外家庭附件，也不能为其生成签名 URL
 const withMainImageUrls = async (dishes, familyId) => {
@@ -88,17 +88,17 @@ const withMainImageUrls = async (dishes, familyId) => {
 
 const dishService = {
   /**
-   * 获取菜品列表
+   * 获取菜谱列表
    * @param {Object} query familyId、name、page（默认1）、pageSize（默认4）
    */
-  getDishList: async (query = {}) => {
+  getRecipeList: async (query = {}) => {
     const { familyId, name, page = 1, pageSize = 4 } = query
     const currentFamilyId = validateId(familyId, '家庭ID')
     const currentPage = validateId(page, '页码')
     const limit = validateId(pageSize, '每页条数')
     if (limit > 100) throw invalidParam('每页条数不能超过100')
     const keyword = validateName(name)
-    const cacheKey = redisKeys.food.dish.list(currentFamilyId, currentPage, limit)
+    const cacheKey = redisKeys.kitchen.recipe.list(currentFamilyId, currentPage, limit)
     if (!keyword) {
       const cached = await getCache(cacheKey)
       if (isValidPageCache(cached, currentFamilyId, currentPage, limit)) {
@@ -112,7 +112,7 @@ const dishService = {
       }
     }
 
-    const { count, rows: dishes } = await dishList.findAndCountAll({
+    const { count, rows: dishes } = await recipeList.findAndCountAll({
       where,
       order: [
         ['createTime', 'DESC'],
@@ -131,16 +131,16 @@ const dishService = {
     }
   },
   /**
-   * 获取菜品列表(按菜品分类分组)
+   * 获取菜单列表
    */
-  getDishGroupList: async (query = {}) => {
+  getFoodMenuList: async (query = {}) => {
     const { name, categoryIds, familyId } = query
     const currentFamilyId = validateId(familyId, '家庭ID')
     const keyword = validateName(name)
     const categoryIdArr = parseCategoryIds(categoryIds)
     // 无名称搜索时共用家庭完整数据缓存，分类筛选在缓存读写之后执行。
     const useCache = !keyword
-    const cacheKey = redisKeys.food.dish.groupList(currentFamilyId)
+    const cacheKey = redisKeys.kitchen.recipe.groupList(currentFamilyId)
     const cached = useCache ? await getCache(cacheKey) : null
     let categoryList
     let dishes
@@ -163,7 +163,8 @@ const dishService = {
       // 3. 构建菜品查询条件
       const dishWhere = {
         familyId: currentFamilyId,
-        status: 'normal'
+        status: 'normal',
+        isPublish: true
       }
       if (keyword) {
         dishWhere.name = {
@@ -183,7 +184,7 @@ const dishService = {
           raw: true
         }),
 
-        dishList.findAll({
+        recipeList.findAll({
           where: dishWhere,
           order: [['id', 'DESC']],
           raw: true
@@ -219,7 +220,7 @@ const dishService = {
       }
     })
 
-    // 保持原有返回结构，包含当前家庭的空分类。
+    // 保持原有返回结构，包含当前家庭的空分类
     const resultCategories = categories
 
     // 7. 返回结果
@@ -230,10 +231,10 @@ const dishService = {
     return list
   },
   /**
-   * 创建菜品
+   * 创建菜谱
    * @param {Object} data 对象参数
    */
-  createDish: async (data = {}) => {
+  createRecipe: async (data = {}) => {
     const { userId, familyId, name, mainImageId, categoryId, introduction, makeProcess, price } = data
     const params = {
       familyId: validateId(familyId, '家庭ID'),
@@ -261,7 +262,7 @@ const dishService = {
     })
     if (!mainImage) throw invalidParam('菜品主图不存在或不属于当前家庭')
 
-    const newData = await dishList.create(params)
+    const newData = await recipeList.create(params)
     await invalidateDishCache(params.familyId)
     return newData
   }

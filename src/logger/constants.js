@@ -15,7 +15,7 @@ const LOG_TYPE = Object.freeze({
 const LOG_MODULE = Object.freeze({
   USER: 'user',
   FAMILY: 'family',
-  DISH: 'dish',
+  RECIPE: 'recipe',
   // ORDER: 'order',
   // BILL: 'bill',
   POST: 'post',

@@ -1,12 +1,12 @@
 const redisKeys = {
-  food: {
+  kitchen: {
     dishCategory: {
-      list: (familyId) => `food:dishCategory:list:family_${familyId}`
+      list: (familyId) => `kitchen:dishCategory:list:family_${familyId}`
     },
-    dish: {
-      list: (familyId, page, pageSize) => `food:dish:list:family_${familyId}:page_${page}:size_${pageSize}`,
-      listPattern: (familyId) => `food:dish:list:family_${familyId}:page_*:size_*`,
-      groupList: (familyId) => `food:dish:groupList:family_${familyId}`
+    recipe: {
+      list: (familyId, page, pageSize) => `kitchen:recipe:list:family_${familyId}:page_${page}:size_${pageSize}`,
+      listPattern: (familyId) => `kitchen:recipe:list:family_${familyId}:page_*:size_*`,
+      groupList: (familyId) => `kitchen:recipe:groupList:family_${familyId}`
     }
   },
 

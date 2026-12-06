@@ -15,9 +15,9 @@ const invalidateFamilyCache = async (familyId) => {
   // 限定精确家庭边界，family_1 不会误删 family_10；不清除其他家庭或登录凭证。
   await Promise.all([
     deleteCache(redisKeys.family.detail(familyId), options),
-    deleteCache(redisKeys.food.dishCategory.list(familyId), options),
-    deleteCache(redisKeys.food.dish.groupList(familyId), options),
-    deleteCacheByPattern(redisKeys.food.dish.listPattern(familyId), options)
+    deleteCache(redisKeys.kitchen.dishCategory.list(familyId), options),
+    deleteCache(redisKeys.kitchen.recipe.groupList(familyId), options),
+    deleteCacheByPattern(redisKeys.kitchen.recipe.listPattern(familyId), options)
   ])
 }
 

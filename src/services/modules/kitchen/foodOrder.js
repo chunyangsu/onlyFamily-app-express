@@ -1,4 +1,4 @@
-const { dishCategoryList, dishList, foodOrderList, foodOrderDetails, familyUserMap, attachmentList, sequelize } = require('@/models')
+const { dishCategoryList, recipeList, foodOrderList, foodOrderDetails, familyUserMap, attachmentList, sequelize } = require('@/models')
 const { generateFoodOrderCode } = require('@/utils/codeRule')
 const { getAttachmentList } = require('@/services/common/attachment')
 const codeEnum = require('@/data/enum/code')
@@ -103,7 +103,7 @@ const foodOrderService = {
     return sequelize.transaction(async (transaction) => {
       // 加共享锁，避免校验后、快照落库前菜品或关联资源被改动。
       const readOptions = { transaction, lock: transaction.LOCK.SHARE }
-      const dishes = await dishList.findAll({
+      const dishes = await recipeList.findAll({
         where: { id: dishArr.map((item) => item.id), familyId, status: 'normal', isPublish: true },
         attributes: ['id', 'name', 'mainImageId', 'categoryId', 'price'],
         ...readOptions

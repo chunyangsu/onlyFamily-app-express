@@ -1,10 +1,10 @@
 // 食物订单管理
 const express = require('express')
 const router = express.Router()
-const foodOrderController = require('@/controllers/modules/foodMenu/foodOrder')
+const foodOrderController = require('@/controllers/modules/kitchen/foodOrder')
 const familyAuthMiddleware = require('@/middlewares/familyAuthMiddleware')
 const validateMiddleware = require('@/middlewares/validateMiddleware')
-const foodOrderValidation = require('@/validations/modules/food/foodOrder')
+const foodOrderValidation = require('@/validations/modules/kitchen/foodOrder')
 const { getFoodOrderList, createFoodOrder, getFoodOrderDetail } = foodOrderController
 
 router.use(familyAuthMiddleware)

@@ -2,8 +2,8 @@ const { DataTypes } = require('sequelize')
 // 引入数据库连接实例
 const sequelize = require('@/config/database')
 
-const dishList = sequelize.define(
-  'dishList',
+const recipeList = sequelize.define(
+  'recipeList',
   {
     id: {
       type: DataTypes.INTEGER, // 数据类型
@@ -61,7 +61,7 @@ const dishList = sequelize.define(
       type: DataTypes.BOOLEAN,
       allowNull: false,
       defaultValue: true,
-      comment: '上下架'
+      comment: '是否上下架'
     },
     status: {
       type: DataTypes.STRING(50),
@@ -98,8 +98,8 @@ const dishList = sequelize.define(
   },
   {
     // 核心配置项
-    tableName: 'dish_list', // 指定数据库中的真实表名
-    indexes: [{ name: 'idx_dish_family_create_time_id', fields: ['familyId', 'createTime', 'id'] }],
+    tableName: 'recipe_list', // 指定数据库中的真实表名
+    indexes: [{ name: 'idx_recipe_family_create_time_id', fields: ['familyId', 'createTime', 'id'] }],
     timestamps: false, // 关闭自动时间戳管理
     // 生命周期钩子
     hooks: {
@@ -126,4 +126,4 @@ const dishList = sequelize.define(
   }
 )
 
-module.exports = dishList
+module.exports = recipeList

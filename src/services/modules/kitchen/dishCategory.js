@@ -44,7 +44,7 @@ const dishCategoryService = {
     const keyword = validateName(name, false)
 
     // redis缓存key
-    const cacheKey = redisKeys.food.dishCategory.list(currentFamilyId)
+    const cacheKey = redisKeys.kitchen.dishCategory.list(currentFamilyId)
 
     // 1. 没有搜索关键词时，优先读取Redis
     // 搜索结果不使用完整列表缓存，避免缓存内容相互覆盖
@@ -93,8 +93,8 @@ const dishCategoryService = {
       // 1. 先写入mySql
       const newData = await dishCategoryList.create(params)
       // 2. mySql写入成功后，删除当前家庭的分类缓存
-      const cacheKey = redisKeys.food.dishCategory.list(params.familyId)
-      await Promise.all([deleteCache(cacheKey), deleteCache(redisKeys.food.dish.groupList(params.familyId))])
+      const cacheKey = redisKeys.kitchen.dishCategory.list(params.familyId)
+      await Promise.all([deleteCache(cacheKey), deleteCache(redisKeys.kitchen.recipe.groupList(params.familyId))])
       // 返回：新数据
       return newData
     } catch (error) {

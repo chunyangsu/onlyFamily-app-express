@@ -1,4 +1,4 @@
-const dishCategoryService = require('@/services/modules/foodMenu/dishCategory')
+const dishCategoryService = require('@/services/modules/kitchen/dishCategory')
 // 引入：封装的异步处理工具
 const asyncHandler = require('@/utils/asyncHandler')
 // 引入：封装的统一响应工具

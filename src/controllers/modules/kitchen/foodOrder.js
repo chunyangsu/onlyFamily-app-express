@@ -1,4 +1,4 @@
-const foodOrderService = require('@/services/modules/foodMenu/foodOrder')
+const foodOrderService = require('@/services/modules/kitchen/foodOrder')
 // 引入：封装的异步处理工具
 const asyncHandler = require('@/utils/asyncHandler')
 // 引入：封装的统一响应工具
