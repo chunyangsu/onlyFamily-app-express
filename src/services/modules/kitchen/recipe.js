@@ -1,4 +1,4 @@
-const { Op } = require('sequelize')
+const { Op, literal } = require('sequelize')
 const { dishCategoryList, recipeList, attachmentList } = require('@/models')
 const { getAttachmentList } = require('@/services/common/attachment')
 const codeEnum = require('@/data/enum/code')
@@ -89,42 +89,52 @@ const withMainImageUrls = async (dishes, familyId) => {
 const dishService = {
   /**
    * 获取菜谱列表
-   * @param {Object} query familyId、name、page（默认1）、pageSize（默认4）
+   * @param {Object} query familyId、createId、 name、categoryIds、 page（默认1）、pageSize（默认20）
    */
   getRecipeList: async (query = {}) => {
-    const { familyId, name, page = 1, pageSize = 4 } = query
+    const { familyId, createId, name, categoryIds, page = 1, pageSize = 20 } = query
     const currentFamilyId = validateId(familyId, '家庭ID')
+    const currentCreateId = Number(createId) > 0 ? validateId(createId, '创建人ID') : 0
+    if (categoryIds !== undefined && typeof categoryIds !== 'string') throw invalidParam('分类ID必须为逗号分隔的正整数字符串')
+    const categoryIdArr = parseCategoryIds(categoryIds?.trim())
     const currentPage = validateId(page, '页码')
     const limit = validateId(pageSize, '每页条数')
     if (limit > 100) throw invalidParam('每页条数不能超过100')
     const keyword = validateName(name)
+    // 创建人或分类筛选不读写家庭公共分页缓存，避免总数和分页数据混用。
+    const useCache = !keyword && currentCreateId === 0 && categoryIdArr.length === 0
     const cacheKey = redisKeys.kitchen.recipe.list(currentFamilyId, currentPage, limit)
-    if (!keyword) {
+    if (useCache) {
       const cached = await getCache(cacheKey)
       if (isValidPageCache(cached, currentFamilyId, currentPage, limit)) {
         return { total: cached.total, list: await withMainImageUrls(cached.list, currentFamilyId) }
       }
     }
     const where = { familyId: currentFamilyId, status: 'normal' }
+    if (currentCreateId > 0) where.createId = currentCreateId
+    if (categoryIdArr.length) where.categoryId = { [Op.in]: categoryIdArr }
     if (keyword) {
       where.name = {
         [Op.like]: `%${keyword}%`
       }
     }
 
+    const order = []
+    if (categoryIdArr.length) {
+      // ID 已严格校验并转换为整数，去重后保持首次出现顺序；在 LIMIT/OFFSET 前排序。
+      order.push([literal(`FIELD(\`categoryId\`, ${categoryIdArr.join(',')})`), 'ASC'])
+    }
+    order.push(['createTime', 'DESC'], ['id', 'DESC'])
     const { count, rows: dishes } = await recipeList.findAndCountAll({
       where,
-      order: [
-        ['createTime', 'DESC'],
-        ['id', 'DESC']
-      ],
+      order,
       limit: limit,
       offset: (currentPage - 1) * limit,
       raw: true
     })
 
     // 只保存数据库原始数据，不缓存有过期时间的OSS签名链接
-    if (!keyword) await setCache(cacheKey, { total: count, list: dishes }, redisTTL.medium)
+    if (useCache) await setCache(cacheKey, { total: count, list: dishes }, redisTTL.medium)
     return {
       total: count,
       list: await withMainImageUrls(dishes, currentFamilyId)

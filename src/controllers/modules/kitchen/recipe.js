@@ -12,10 +12,12 @@ const recipeController = {
    */
   getRecipeList: asyncHandler(async (req, res) => {
     const familyId = req.family.id
-    const { name, page, pageSize } = req.validated.query
+    const { createId, name, categoryIds, page, pageSize } = req.validated.query
     const query = {
       familyId,
+      createId,
       name,
+      categoryIds,
       page,
       pageSize
     }

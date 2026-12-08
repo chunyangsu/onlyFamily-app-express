@@ -4,7 +4,20 @@ const common = require('@/validations/common/index')
 // 获取菜品列表
 const getList = {
   query: Joi.object({
+    createId: Joi.number().integer().max(2147483647).empty(['', null]).default(0),
     name: common.optionalString(50),
+    categoryIds: Joi.string()
+      .trim()
+      .allow('')
+      .custom((value, helpers) => {
+        if (!value) return value
+        const ids = value.split(',').map((id) => id.trim())
+        if (ids.some((id) => !/^[1-9]\d*$/.test(id) || !Number.isSafeInteger(Number(id)) || Number(id) > 2147483647)) {
+          return helpers.error('any.invalid')
+        }
+        return value
+      })
+      .default(''),
     ...common.pagination,
     pageSize: common.pagination.pageSize.default(4)
   }).unknown(false)
