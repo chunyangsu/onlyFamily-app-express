@@ -62,9 +62,25 @@ const edit = {
   })
 }
 
+// 详情只接受菜谱路径 ID，家庭由鉴权上下文提供。
+const getDetail = {
+  params: Joi.object({ id: common.requiredNumber.max(2147483647) }).unknown(false),
+  body: Joi.object({}).unknown(false),
+  query: Joi.object({}).unknown(false)
+}
+
+const remove = {
+  params: Joi.object({ id: common.requiredNumber.max(2147483647) }).unknown(false),
+  // 删除仅接受路径 ID，家庭、用户和角色均来自服务器鉴权。
+  body: Joi.object({}).unknown(false),
+  query: Joi.object({}).unknown(false)
+}
+
 module.exports = {
   getList,
   getFoodMenuList,
   create,
-  edit
+  edit,
+  getDetail,
+  remove
 }

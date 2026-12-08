@@ -107,6 +107,19 @@ const recipeController = {
     success(res, resBody)
   }),
   /**
+   * 获取菜谱详情
+   */
+  getRecipeDetail: asyncHandler(async (req, res) => {
+    const familyId = req.family.id
+    const { id } = req.validated.params
+    const params = {
+      familyId,
+      id
+    }
+    const response = await recipeService.getRecipeDetail(params)
+    success(res, response)
+  }),
+  /**
    * 删除菜谱
    */
   deleteRecipe: asyncHandler(async (req, res) => {
@@ -123,16 +136,16 @@ const recipeController = {
     const resBody = await recipeService.deleteRecipe(params)
 
     // 业务操作成功后记录日志
-    // logBusinessEvent({
-    //   req,
-    //   module: LOG_MODULE.RECIPE,
-    //   action: 'update',
-    //   familyId: familyId,
-    //   targetId: newData.id,
-    //   message: '编辑成功'
-    // })
+    logBusinessEvent({
+      req,
+      module: LOG_MODULE.RECIPE,
+      action: 'delete',
+      familyId,
+      targetId: resBody.id,
+      message: `删除菜谱成功，名称：${resBody.name}，删除时间：${resBody.deleteTime}`
+    })
 
-    success(res, resBody)
+    success(res, { id: resBody.id })
   })
 }
 

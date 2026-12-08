@@ -1,5 +1,5 @@
 const { Op, literal } = require('sequelize')
-const { sequelize, recipeCategoryList, recipeList, attachmentList } = require('@/models')
+const { sequelize, userList, familyList, familyUserMap, recipeCategoryList, recipeList, attachmentList } = require('@/models')
 const { getAttachmentList } = require('@/services/common/attachment')
 const codeEnum = require('@/data/enum/code')
 const redisKeys = require('@/data/constants/redisKeys')
@@ -333,13 +333,83 @@ const recipeService = {
     return result
   },
   /**
+   * 获取菜谱详情
+   * @param {Object} data 对象参数
+   * @returns {Promise<Object|null>} 不存在时返回 null
+   */
+  getRecipeDetail: async (data = {}) => {
+    const { familyId, id } = data
+    const currentFamilyId = validateId(familyId, '家庭ID')
+    const recipeId = validateId(id, '菜谱ID')
+    const recipe = await recipeList.findOne({
+      where: { id: recipeId, familyId: currentFamilyId, status: 'normal' },
+      attributes: ['id', 'name', 'mainImageId', 'categoryId', 'introduction', 'makeProcess', 'isPublish', 'price'],
+      raw: true
+    })
+    // 与其他详情接口保持一致，不暴露外家庭菜谱的存在性；下架菜谱仍可查看详情。
+    if (!recipe) return null
+
+    const [category, [recipeWithMainImage]] = await Promise.all([
+      recipeCategoryList.findOne({
+        where: { id: recipe.categoryId, familyId: currentFamilyId, status: 'normal' },
+        attributes: ['name'],
+        raw: true
+      }),
+      withMainImageUrls([recipe], currentFamilyId)
+    ])
+    const resBody = {
+      id: recipe.id,
+      name: recipe.name,
+      mainImageId: recipe.mainImageId,
+      mainImageUrl: recipeWithMainImage.mainImageUrl,
+      categoryId: recipe.categoryId,
+      categoryName: category?.name ?? '',
+      introduction: recipe.introduction,
+      makeProcess: recipe.makeProcess,
+      isPublish: Boolean(recipe.isPublish),
+      price: recipe.price
+    }
+    return resBody
+  },
+  /**
    * 删除菜谱
    * @param {Object} data 对象参数
    */
   deleteRecipe: async (data = {}) => {
     const { userId, familyId, recipeId } = data
+    const ids = { userId: validateId(userId, '用户ID'), familyId: validateId(familyId, '家庭ID'), recipeId: validateId(recipeId, '菜谱ID') }
+    const reject = (message, status) => {
+      const error = new Error(message)
+      error.status = status
+      throw error
+    }
 
-    return null
+    const result = await sequelize.transaction(async (transaction) => {
+      // 与家庭写操作保持用户→家庭→成员的锁顺序，锁内重新确认身份和家庭状态。
+      const options = { transaction, lock: transaction.LOCK.UPDATE }
+      const user = await userList.findOne({ where: { id: ids.userId, status: 'normal' }, attributes: ['id'], ...options })
+      if (!user) reject('用户不存在或已停用', 403)
+      const family = await familyList.findOne({ where: { id: ids.familyId, status: 'normal', deleteTime: 0 }, attributes: ['id'], ...options })
+      if (!family) reject('家庭不存在或不可用', 403)
+      const member = await familyUserMap.findOne({ where: { familyId: ids.familyId, userId: ids.userId }, attributes: ['role'], ...options })
+      if (!member || !['admin', 'member'].includes(member.role)) reject('无权访问该家庭', 403)
+
+      const where = { id: ids.recipeId, familyId: ids.familyId, status: 'normal' }
+      const recipe = await recipeList.findOne({ where, attributes: ['id', 'name', 'createId'], ...options })
+      // 外家庭、已删除与不存在使用相同提示，不泄露其他家庭的数据。
+      if (!recipe) reject('菜谱不存在或已删除', 404)
+      if (Number(recipe.createId) !== ids.userId) reject('仅菜谱创建人可删除菜谱', 403)
+
+      // 排他锁与编辑、下单的锁配合；仅删除菜谱，保留分类、订单快照及所有附件。
+      const deleteTime = Date.now()
+      const affected = await recipeList.destroy({ where, transaction })
+      if (affected !== 1) reject('菜谱状态已改变，请刷新后重试', 409)
+      return { id: ids.recipeId, name: recipe.name, deleteTime }
+    })
+
+    // 仅在数据库提交后失效当前家庭全部分页和分组缓存，沿用 Redis 失败降级及 TTL 兜底。
+    await invalidateRecipeCache(ids.familyId)
+    return result
   }
 }
 
