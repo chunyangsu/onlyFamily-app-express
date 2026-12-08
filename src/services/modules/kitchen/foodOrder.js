@@ -1,4 +1,4 @@
-const { dishCategoryList, recipeList, foodOrderList, foodOrderDetails, familyUserMap, attachmentList, sequelize } = require('@/models')
+const { recipeCategoryList, recipeList, foodOrderList, foodOrderDetails, familyUserMap, attachmentList, sequelize } = require('@/models')
 const { generateFoodOrderCode } = require('@/utils/codeRule')
 const { getAttachmentList } = require('@/services/common/attachment')
 const codeEnum = require('@/data/enum/code')
@@ -23,7 +23,7 @@ const detailInclude = () => [
   {
     model: foodOrderDetails,
     as: 'dishArr',
-    attributes: [['dishId', 'id'], ['dishName', 'name'], ['dishMainImageId', 'mainImageId'], 'price', 'num']
+    attributes: [['recipeId', 'id'], ['recipeName', 'name'], ['recipeMainImageId', 'mainImageId'], 'price', 'num']
   }
 ]
 
@@ -111,7 +111,7 @@ const foodOrderService = {
       if (dishes.length !== dishArr.length) throw invalidParam('存在不存在、不可下单或不属于当前家庭的菜品')
       const dishMap = new Map(dishes.map((dish) => [String(dish.id), dish]))
       const categoryIds = [...new Set(dishes.map((dish) => dish.categoryId))]
-      const categories = await dishCategoryList.findAll({
+      const categories = await recipeCategoryList.findAll({
         where: { id: categoryIds, familyId, status: 'normal' },
         attributes: ['id', 'name'],
         ...readOptions
@@ -136,11 +136,11 @@ const foodOrderService = {
           const dish = dishMap.get(String(item.id))
           return {
             foodOrderId: masterResult.id,
-            dishId: dish.id,
-            dishName: dish.name,
-            dishMainImageId: dish.mainImageId,
-            dishCategoryId: dish.categoryId,
-            dishCategoryName: categoryMap.get(String(dish.categoryId)),
+            recipeId: dish.id,
+            recipeName: dish.name,
+            recipeMainImageId: dish.mainImageId,
+            recipeCategoryId: dish.categoryId,
+            recipeCategoryName: categoryMap.get(String(dish.categoryId)),
             price: dish.price,
             num: item.num,
             createId: userId

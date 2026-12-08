@@ -5,7 +5,7 @@ const familyAuthMiddleware = require('@/middlewares/familyAuthMiddleware')
 const validateMiddleware = require('@/middlewares/validateMiddleware')
 const recipeValidation = require('@/validations/modules/kitchen/recipe')
 const recipeController = require('@/controllers/modules/kitchen/recipe')
-const { getRecipeList, getFoodMenuList, createRecipe } = recipeController
+const { getRecipeList, getFoodMenuList, createRecipe, editRecipe, deleteRecipe } = recipeController
 
 // 登录身份由全局路由校验；所有菜品接口还必须校验当前家庭成员身份
 router.use(familyAuthMiddleware)
@@ -16,7 +16,13 @@ router.get('/getList', validateMiddleware(recipeValidation.getList), getRecipeLi
 // 获取菜单列表
 router.get('/getFoodMenuList', validateMiddleware(recipeValidation.getFoodMenuList), getFoodMenuList)
 
-// 创建菜谱
+// 新建菜谱
 router.post('/create', validateMiddleware(recipeValidation.create), createRecipe)
+
+// 编辑菜谱
+router.put('/edit', validateMiddleware(recipeValidation.edit), editRecipe)
+
+// 删除菜谱
+router.delete('/delete/:id', deleteRecipe)
 
 module.exports = router

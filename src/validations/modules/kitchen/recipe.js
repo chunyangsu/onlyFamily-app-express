@@ -54,8 +54,17 @@ const create = {
   }).unknown(false)
 }
 
+// 编辑沿用新增表单规则，额外要求菜谱 ID；家庭和更新人由认证上下文提供。
+const edit = {
+  body: create.body.append({
+    id: common.requiredNumber.max(2147483647),
+    price: common.requiredMoney.max(99999999.99)
+  })
+}
+
 module.exports = {
   getList,
   getFoodMenuList,
-  create
+  create,
+  edit
 }

@@ -39,9 +39,8 @@ const recipeController = {
     const list = await recipeService.getFoodMenuList(query)
     success(res, list)
   }),
-
   /**
-   * 新增菜谱
+   * 新建菜谱
    */
   createRecipe: asyncHandler(async (req, res) => {
     const userId = req.user.id
@@ -59,7 +58,7 @@ const recipeController = {
       price
     }
     // 调用service中的方法
-    const newData = await recipeService.createRecipe(params)
+    const resBody = await recipeService.createRecipe(params)
 
     // 业务操作成功后记录日志
     logBusinessEvent({
@@ -67,11 +66,73 @@ const recipeController = {
       module: LOG_MODULE.RECIPE,
       action: 'create',
       familyId: familyId,
-      targetId: newData.id,
+      targetId: resBody.id,
       message: '新建成功'
     })
 
-    success(res, newData)
+    success(res, resBody)
+  }),
+  /**
+   * 编辑菜谱
+   */
+  editRecipe: asyncHandler(async (req, res) => {
+    const userId = req.user.id
+    const familyId = req.family.id
+    const { id, name, mainImageId, categoryId, introduction, makeProcess, price } = req.validated.body
+
+    const params = {
+      userId,
+      familyId,
+      id,
+      name,
+      mainImageId,
+      categoryId,
+      introduction,
+      makeProcess,
+      price
+    }
+    // 调用service中的方法
+    const resBody = await recipeService.editRecipe(params)
+
+    // 业务操作成功后记录日志
+    logBusinessEvent({
+      req,
+      module: LOG_MODULE.RECIPE,
+      action: 'update',
+      familyId: familyId,
+      targetId: resBody.id,
+      message: '编辑成功'
+    })
+
+    success(res, resBody)
+  }),
+  /**
+   * 删除菜谱
+   */
+  deleteRecipe: asyncHandler(async (req, res) => {
+    const userId = req.user.id
+    const familyId = req.family.id
+    const recipeId = req.validated.params.id
+
+    const params = {
+      userId,
+      familyId,
+      recipeId
+    }
+    // 调用service中的方法
+    const resBody = await recipeService.deleteRecipe(params)
+
+    // 业务操作成功后记录日志
+    // logBusinessEvent({
+    //   req,
+    //   module: LOG_MODULE.RECIPE,
+    //   action: 'update',
+    //   familyId: familyId,
+    //   targetId: newData.id,
+    //   message: '编辑成功'
+    // })
+
+    success(res, resBody)
   })
 }
 

@@ -1,7 +1,7 @@
 const redisKeys = {
   kitchen: {
-    dishCategory: {
-      list: (familyId) => `kitchen:dishCategory:list:family_${familyId}`
+    recipeCategory: {
+      list: (familyId) => `kitchen:recipeCategory:list:family_${familyId}`
     },
     recipe: {
       list: (familyId, page, pageSize) => `kitchen:recipe:list:family_${familyId}:page_${page}:size_${pageSize}`,

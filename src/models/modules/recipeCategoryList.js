@@ -2,8 +2,8 @@ const { DataTypes } = require('sequelize')
 // 引入数据库连接实例
 const sequelize = require('@/config/database')
 
-const dishCategoryList = sequelize.define(
-  'dishCategoryList',
+const recipeCategoryList = sequelize.define(
+  'recipeCategoryList',
   {
     id: {
       type: DataTypes.INTEGER, // 数据类型
@@ -62,9 +62,9 @@ const dishCategoryList = sequelize.define(
   },
   {
     // 核心配置项
-    tableName: 'dish_category_list', // 指定数据库中的真实表名
+    tableName: 'recipe_category_list', // 指定数据库中的真实表名
     // 同一家庭内分类名称唯一，不同家庭可以同名；停用或软删除后仍保留名称。
-    indexes: [{ name: 'uk_dish_category_family_name', unique: true, fields: ['familyId', 'name'] }],
+    indexes: [{ name: 'uk_recipe_category_family_name', unique: true, fields: ['familyId', 'name'] }],
     timestamps: false, // 关闭自动时间戳管理
     // 生命周期钩子
     hooks: {
@@ -91,4 +91,4 @@ const dishCategoryList = sequelize.define(
   }
 )
 
-module.exports = dishCategoryList
+module.exports = recipeCategoryList

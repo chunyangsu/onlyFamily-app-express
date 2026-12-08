@@ -1,5 +1,5 @@
 const { Op, UniqueConstraintError } = require('sequelize')
-const { dishCategoryList } = require('@/models')
+const { recipeCategoryList } = require('@/models')
 const codeEnum = require('@/data/enum/code')
 const redisKeys = require('@/data/constants/redisKeys')
 const redisTTL = require('@/data/constants/redisTTL')
@@ -32,19 +32,19 @@ const duplicateNameError = () => {
   return error
 }
 
-const dishCategoryService = {
+const recipeCategoryService = {
   /**
    * 获取菜品分类列表
    * @param {Object} query familyId、name
    */
-  getDishCategoryList: async (query = {}) => {
+  getRecipeCategoryList: async (query = {}) => {
     const { familyId, name } = query
 
     const currentFamilyId = validateId(familyId, '家庭ID')
     const keyword = validateName(name, false)
 
     // redis缓存key
-    const cacheKey = redisKeys.kitchen.dishCategory.list(currentFamilyId)
+    const cacheKey = redisKeys.kitchen.recipeCategory.list(currentFamilyId)
 
     // 1. 没有搜索关键词时，优先读取Redis
     // 搜索结果不使用完整列表缓存，避免缓存内容相互覆盖
@@ -63,7 +63,7 @@ const dishCategoryService = {
     if (keyword) {
       where.name = { [Op.like]: `%${keyword}%` }
     }
-    const list = await dishCategoryList.findAll({ where, order: [['id', 'ASC']], raw: true })
+    const list = await recipeCategoryList.findAll({ where, order: [['id', 'ASC']], raw: true })
     // 3. 只有完整列表才写入 Redis
     if (!keyword) {
       await setCache(cacheKey, list, redisTTL.long)
@@ -75,7 +75,7 @@ const dishCategoryService = {
    * 创建菜品分类
    * @param {Object} data userId, familyId、name
    */
-  createDishCategory: async (data = {}) => {
+  createRecipeCategory: async (data = {}) => {
     const { userId, familyId, name } = data
     const params = {
       familyId: validateId(familyId, '家庭ID'),
@@ -83,7 +83,7 @@ const dishCategoryService = {
       createId: validateId(userId, '用户ID')
     }
     // 提前给出友好提示，最终仍由数据库联合唯一索引兜底并发创建
-    const existing = await dishCategoryList.findOne({
+    const existing = await recipeCategoryList.findOne({
       where: { familyId: params.familyId, name: params.name },
       attributes: ['id']
     })
@@ -91,9 +91,9 @@ const dishCategoryService = {
 
     try {
       // 1. 先写入mySql
-      const newData = await dishCategoryList.create(params)
+      const newData = await recipeCategoryList.create(params)
       // 2. mySql写入成功后，删除当前家庭的分类缓存
-      const cacheKey = redisKeys.kitchen.dishCategory.list(params.familyId)
+      const cacheKey = redisKeys.kitchen.recipeCategory.list(params.familyId)
       await Promise.all([deleteCache(cacheKey), deleteCache(redisKeys.kitchen.recipe.groupList(params.familyId))])
       // 返回：新数据
       return newData
@@ -109,7 +109,7 @@ const dishCategoryService = {
    * @param {Object} data familyId、userId、transaction（必传）
    * @returns {Promise<number>} 本次复制的分类数量
    */
-  initFamilyDishCategory: async ({ familyId, userId, transaction } = {}) => {
+  initFamilyRecipeCategory: async ({ familyId, userId, transaction } = {}) => {
     const templateFamilyId = 1 // 模板家庭id
     const currentFamilyId = validateId(familyId, '家庭ID')
     const createId = validateId(userId, '用户ID')
@@ -117,7 +117,7 @@ const dishCategoryService = {
     if (currentFamilyId === templateFamilyId) throw new Error('模板家庭不能通过复制自身初始化菜品分类，请先配置默认分类')
 
     // 复制全部状态的分类，不使用仅返回 normal 分类的列表接口或缓存。
-    const templates = await dishCategoryList.findAll({
+    const templates = await recipeCategoryList.findAll({
       where: { familyId: templateFamilyId },
       attributes: ['name', 'status'],
       order: [['id', 'ASC']],
@@ -137,9 +137,9 @@ const dishCategoryService = {
       updateId: 0,
       updateTime: 0
     }))
-    await dishCategoryList.bulkCreate(categories, { transaction, validate: true })
+    await recipeCategoryList.bulkCreate(categories, { transaction, validate: true })
     return categories.length
   }
 }
 
-module.exports = dishCategoryService
+module.exports = recipeCategoryService

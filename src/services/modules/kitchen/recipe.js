@@ -1,11 +1,11 @@
 const { Op, literal } = require('sequelize')
-const { dishCategoryList, recipeList, attachmentList } = require('@/models')
+const { sequelize, recipeCategoryList, recipeList, attachmentList } = require('@/models')
 const { getAttachmentList } = require('@/services/common/attachment')
 const codeEnum = require('@/data/enum/code')
 const redisKeys = require('@/data/constants/redisKeys')
 const redisTTL = require('@/data/constants/redisTTL')
 const { getCache, setCache } = require('@/utils/redisCache')
-const { invalidateDishCache } = require('@/utils/dishCache')
+const { invalidateRecipeCache } = require('@/utils/recipeCache')
 
 const invalidParam = (message) => {
   const error = new Error(message)
@@ -86,7 +86,7 @@ const withMainImageUrls = async (dishes, familyId) => {
   })
 }
 
-const dishService = {
+const recipeService = {
   /**
    * 获取菜谱列表
    * @param {Object} query familyId、createId、 name、categoryIds、 page（默认1）、pageSize（默认20）
@@ -188,7 +188,7 @@ const dishService = {
       }
       // 4. 查询分类和菜品
       const results = await Promise.all([
-        dishCategoryList.findAll({
+        recipeCategoryList.findAll({
           where: categoryWhere,
           order: [['id', 'ASC']],
           raw: true
@@ -241,7 +241,7 @@ const dishService = {
     return list
   },
   /**
-   * 创建菜谱
+   * 新建菜谱
    * @param {Object} data 对象参数
    */
   createRecipe: async (data = {}) => {
@@ -258,7 +258,7 @@ const dishService = {
     }
 
     // 不按创建人隔离：同一家庭成员共享菜品；关联资源必须属于同一家庭
-    const category = await dishCategoryList.findOne({
+    const category = await recipeCategoryList.findOne({
       where: { id: params.categoryId, familyId: params.familyId, status: 'normal' },
       attributes: ['id'],
       raw: true
@@ -273,9 +273,74 @@ const dishService = {
     if (!mainImage) throw invalidParam('菜品主图不存在或不属于当前家庭')
 
     const newData = await recipeList.create(params)
-    await invalidateDishCache(params.familyId)
+    await invalidateRecipeCache(params.familyId)
     return newData
+  },
+  /**
+   * 编辑菜谱
+   * @param {Object} data 对象参数
+   */
+  editRecipe: async (data = {}) => {
+    const { userId, familyId, id, name, mainImageId, categoryId, introduction, makeProcess, price } = data
+    const currentFamilyId = validateId(familyId, '家庭ID')
+    const recipeId = validateId(id, '菜谱ID')
+    const params = {
+      name: validateName(name, true),
+      mainImageId: validateId(mainImageId, '主图ID'),
+      categoryId: validateId(categoryId, '分类ID'),
+      introduction,
+      makeProcess,
+      price,
+      updateId: validateId(userId, '用户ID')
+    }
+
+    const result = await sequelize.transaction(async (transaction) => {
+      const where = { id: recipeId, familyId: currentFamilyId, status: 'normal' }
+      const recipe = await recipeList.findOne({
+        where,
+        attributes: ['id'],
+        raw: true,
+        transaction,
+        lock: transaction.LOCK.UPDATE
+      })
+      // 不区分外家庭与不存在，避免泄露其他家庭的菜谱信息。
+      if (!recipe) {
+        const error = new Error('菜谱不存在或不可编辑')
+        error.status = 404
+        throw error
+      }
+
+      const resourceOptions = { attributes: ['id'], raw: true, transaction, lock: transaction.LOCK.SHARE }
+      const category = await recipeCategoryList.findOne({
+        where: { id: params.categoryId, familyId: currentFamilyId, status: 'normal' },
+        ...resourceOptions
+      })
+      if (!category) throw invalidParam('菜谱分类不存在或不属于当前家庭')
+
+      const mainImage = await attachmentList.findOne({
+        where: { id: params.mainImageId, familyId: currentFamilyId, status: 'normal' },
+        ...resourceOptions
+      })
+      if (!mainImage) throw invalidParam('菜谱主图不存在或不属于当前家庭')
+
+      // 批量更新不会触发 beforeUpdate，显式写入更新时间；不修改创建信息、家庭和上下架状态。
+      await recipeList.update({ ...params, updateTime: Date.now() }, { where, transaction })
+      return { id: recipeId, name: params.name }
+    })
+
+    // 提交后使当前家庭所有分页及分组菜单缓存失效，避免返回编辑前的数据。
+    await invalidateRecipeCache(currentFamilyId)
+    return result
+  },
+  /**
+   * 删除菜谱
+   * @param {Object} data 对象参数
+   */
+  deleteRecipe: async (data = {}) => {
+    const { userId, familyId, recipeId } = data
+
+    return null
   }
 }
 
-module.exports = dishService
+module.exports = recipeService

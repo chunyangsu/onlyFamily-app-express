@@ -18,35 +18,35 @@ const foodOrderDetails = sequelize.define(
       defaultValue: 0, // 默认值为0
       comment: '食物订单id；家庭归属继承自订单主表'
     },
-    dishId: {
+    recipeId: {
       type: DataTypes.INTEGER,
       allowNull: false,
       defaultValue: 0, // 默认值为0
-      comment: '菜品id'
+      comment: '菜谱id'
     },
-    dishName: {
+    recipeName: {
       type: DataTypes.STRING(50),
       allowNull: false,
       defaultValue: '', // 默认值为空字符串
-      comment: '菜品名称'
+      comment: '菜谱名称'
     },
-    dishMainImageId: {
+    recipeMainImageId: {
       type: DataTypes.INTEGER,
       allowNull: false,
       defaultValue: 0,
-      comment: '菜品主图(附件id)'
+      comment: '菜谱主图(附件id)'
     },
-    dishCategoryId: {
+    recipeCategoryId: {
       type: DataTypes.INTEGER,
       allowNull: false,
       defaultValue: 0,
-      comment: '菜品分类id'
+      comment: '菜谱分类id'
     },
-    dishCategoryName: {
+    recipeCategoryName: {
       type: DataTypes.STRING(50),
       allowNull: false,
       defaultValue: '', // 默认值为空字符串
-      comment: '菜品分类名称'
+      comment: '菜谱分类名称'
     },
     price: {
       type: DataTypes.DECIMAL(10, 2),

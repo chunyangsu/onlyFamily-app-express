@@ -6,9 +6,9 @@ const TEMPLATE_FAMILY_ID = 1
 // 使用数据库的字符串比较规则判断同名，与 (familyId, name) 唯一索引保持一致。
 const findMissingCategories = (sequelize, familyId, transaction) =>
   sequelize.query(
-    'SELECT t.`name`, t.`status` FROM `dish_category_list` t ' +
+    'SELECT t.`name`, t.`status` FROM `recipe_category_list` t ' +
       'WHERE t.`familyId` = :templateFamilyId AND NOT EXISTS (' +
-      'SELECT 1 FROM `dish_category_list` c WHERE c.`familyId` = :familyId AND c.`name` = t.`name`) ' +
+      'SELECT 1 FROM `recipe_category_list` c WHERE c.`familyId` = :familyId AND c.`name` = t.`name`) ' +
       'ORDER BY t.`id` ASC',
     { replacements: { templateFamilyId: TEMPLATE_FAMILY_ID, familyId }, type: QueryTypes.SELECT, transaction }
   )
@@ -18,9 +18,9 @@ const findMissingCategories = (sequelize, familyId, transaction) =>
  * clearFamilyCache 必须在提交后调用；缓存失败不会回滚已提交的数据库记录。
  */
 const backfillFamilyDishCategories = async ({ models, execute = false, clearFamilyCache, logger = console }) => {
-  const { sequelize, familyList, dishCategoryList } = models
+  const { sequelize, familyList, recipeCategoryList } = models
   if (execute && typeof clearFamilyCache !== 'function') throw new Error('执行模式必须提供家庭缓存清理方法')
-  const templates = await dishCategoryList.findAll({
+  const templates = await recipeCategoryList.findAll({
     where: { familyId: TEMPLATE_FAMILY_ID },
     attributes: ['name', 'status'],
     order: [['id', 'ASC']],
@@ -57,7 +57,7 @@ const backfillFamilyDishCategories = async ({ models, execute = false, clearFami
     }
     if (execute) {
       const createTime = Date.now()
-      await dishCategoryList.bulkCreate(
+      await recipeCategoryList.bulkCreate(
         missing.map(({ name, status }) => ({
           familyId: family.id,
           name,
@@ -161,7 +161,7 @@ const main = async (args = process.argv.slice(2)) => {
       let timer
       try {
         await Promise.race([
-          redisClient.withAbortSignal(controller.signal).del([redisKeys.kitchen.dishCategory.list(familyId), redisKeys.kitchen.recipe.groupList(familyId)]),
+          redisClient.withAbortSignal(controller.signal).del([redisKeys.kitchen.recipeCategory.list(familyId), redisKeys.kitchen.recipe.groupList(familyId)]),
           new Promise((resolve, reject) => {
             timer = setTimeout(() => {
               reject(new Error('Redis清理缓存超时'))
